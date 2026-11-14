@@ -389,15 +389,20 @@ var PricingCore = (function () {
     for (var t = 1; t < pts.length; t++) if (splitFit(pts, t)) { if (lo == null) lo = t; hi = t; }
     return lo == null ? null : [lo, hi];
   }
-  // A made-up demand that is a curve, not a straight line, to show what two lines are for (nobody's bids): 200
-  // buyers, and every 14 pounds on the price halves the number who would buy, Q(P) = 200 x 0.5^(P / 14), to the
-  // nearest buyer at each whole pound. No groups of buyers: one smooth curve with a long thin tail. At a cost of
-  // 15 the best price is 36 (34 buyers, 714); one line, pulled up by the tail, says 48 (88% of that); two lines
-  // follow the curve far better (a ninth of the squared error) and say 32 (98%).
-  var CURVE = { buyers: 200, half: 14 };
-  function curveBids() {
-    var bids = [], q = function (p) { return Math.round(CURVE.buyers * Math.pow(0.5, p / CURVE.half)); };
-    for (var p = 0; q(p) > 0; p++) for (var k = q(p) - q(p + 1); k > 0; k--) bids.push(p);
+  // A made-up demand that bends, to show what two lines are for (nobody's bids): 240 buyers, nobody above 80. Above
+  // about 40 each pound off the price brings 1 more buyer; below about 40 it brings 5 more; the bend between is
+  // rounded, so the demand is one smooth curve and not two groups of buyers:
+  //     Q(P) = (80 - P) + 4 x 3 x ln(1 + e^((40 - P) / 3)),  to the nearest buyer at each whole pound.
+  // One line cuts across the bend; two lines, one each side of it, follow the demand almost exactly (squared error
+  // 3,841 against 24). At a cost of 15: best price 32 (81 buyers, 1,377); one line 40 (87% of that); two lines 32,
+  // and any split from 32 to 56 gives 99% or more. Chosen after two examples that did not serve (14 November
+  // 2026): two groups of buyers ("not the point", the user) and an exponential demand, where one line is already
+  // good unless the demand has a long thin tail, and where the two lines then hug the axis and depend on the split.
+  var BEND = { top: 80, at: 40, above: 1, below: 5, round: 3 };
+  function bendBids() {
+    var B = BEND, bids = [];
+    var q = function (p) { return p >= B.top ? 0 : Math.round(B.above * (B.top - p) + (B.below - B.above) * B.round * Math.log(1 + Math.exp((B.at - p) / B.round))); };
+    for (var p = 0; p < B.top; p++) for (var k = q(p) - q(p + 1); k > 0; k--) bids.push(p);
     return bids;
   }
   // One price for every set against a price per set.
@@ -500,7 +505,7 @@ var PricingCore = (function () {
            bestSeats: bestSeats, fullPlane: fullPlane, fareText: fareText, plain: plain, inverseText: inverseText,
            profitChartHtml: profitChartHtml, demandChartHtml: demandChartHtml, lineThrough: lineThrough,
            buyersAt: buyersAt, profitAtPrice: profitAtPrice, clean: clean, schedule: schedule, bestPrice: bestPrice, fitPoints: fitPoints, fitLine: fitLine, linePricing: linePricing,
-           bestSplit: bestSplit, twoLines: twoLines, splitRange: splitRange, CURVE: CURVE, curveBids: curveBids,
+           bestSplit: bestSplit, twoLines: twoLines, splitRange: splitRange, BEND: BEND, bendBids: bendBids,
            segmentation: segmentation, histogram: histogram, median: median, chart: chart };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = PricingCore;

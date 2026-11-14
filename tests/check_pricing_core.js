@@ -82,18 +82,21 @@ var y5 = C.twoLines(syn, 5, null), y19 = C.twoLines(syn, 19, null);
 check(C.bestSplit(syn) === 21 && near(y5.sse, 0, 1e-6) && near(y5.high.a, 31) && near(y5.high.b, 1) && near(y5.low.a, 73 / 3) && near(y5.low.b, 1 / 3), "an exact kink is found: split 21, P = 31 - Q and P = 24.33 - Q/3");
 check(y5.high.where === "below" && y5.high.price === 21 && near(y5.high.expected, 160) && y5.pick === "low" && near(y5.price, 44 / 3) && near(y5.expected, 29 * 29 / 3) && y5.rounded === 15 && y5.buyers === 28 && y5.profit === 280, "cost 5: the low line's 14.67 (expected 280.33) beats the split's 160; charged as 15, 28 buy, 280");
 check(y19.low.where === "above" && y19.low.price === 21 && near(y19.low.expected, 20) && y19.pick === "high" && near(y19.price, 25) && y19.rounded === 25 && y19.buyers === 6 && near(y19.profit, 36), "cost 19: the high line's 25, 6 buyers, 36");
-// the made-up curved demand: 200 buyers, halved by every 14 pounds on the price (worked in Python too, 2026-11-14).
-// One smooth curve, no groups of buyers: one line is pulled up by the long tail, two lines follow the curve.
-var M = C.curveBids(), mBest = C.bestPrice(M, 15), mLine = C.fitLine(M), mLp = C.linePricing(mLine, M, 15), mTwo = C.twoLines(M, 15, null);
-check(M.length === 200 && C.buyersAt(M, 0) === 200 && C.buyersAt(M, 14) === 100 && C.buyersAt(M, 28) === 50 && C.buyersAt(M, 42) === 25 && Math.max.apply(null, M) === 121 && C.CURVE.buyers === 200 && C.CURVE.half === 14,
-      "the curve: 200 buyers, 100 at 14, 50 at 28, 25 at 42; the last buyer at 121");
-check(C.schedule(M).every(function (pq) { return pq[1] === Math.round(200 * Math.pow(0.5, pq[0] / 14)); }), "at every whole pound the buyers are the curve's, to the nearest buyer");
-check(mBest.price === 36 && mBest.buyers === 34 && mBest.profit === 714, "its best price is 36: 34 buyers, 714");
-check(near(mLine.a, 80.741, 0.001) && near(mLine.b, 0.5972, 0.0001) && near(mLp.price, 47.870, 0.001) && mLp.rounded === 48 && mLp.buyers === 19 && mLp.profit === 627, "one line says 48: 19 buyers, 627 (88% of the best): " + JSON.stringify(mLp));
-check(mTwo.split === 60 && mTwo.pick === "low" && mTwo.high.where === "inside" && mTwo.low.where === "inside" && near(mTwo.low.a, 49.740, 0.001) && near(mTwo.low.b, 0.3090, 0.0001) && near(mTwo.price, 32.370, 0.001) && mTwo.rounded === 32 && mTwo.buyers === 41 && mTwo.profit === 697,
-      "two lines, split at 60, say 32: 41 buyers, 697 (98% of the best): " + JSON.stringify(mTwo));
-check(near(mLine.sse, 50086, 1) && near(mTwo.sse, 5420, 1), "and they follow the curve far better: a ninth of one line's squared error");
-check(C.profitCurve === undefined && C.madeUpBids === undefined && C.MADE_UP === undefined, "the saw-tooth profit curve and the market of fans and others are gone");
+// the made-up demand that bends (worked in Python too, 2026-11-14): 240 buyers; above about 40 each pound off the
+// price brings 1 more buyer, below it 5 more, with a rounded bend. One line cuts across the bend; two lines, one
+// each side, follow the demand almost exactly, and where exactly they are split hardly matters.
+var M = C.bendBids(), mBest = C.bestPrice(M, 15), mLine = C.fitLine(M), mLp = C.linePricing(mLine, M, 15), mTwo = C.twoLines(M, 15, null);
+check(M.length === 240 && C.buyersAt(M, 0) === 240 && C.buyersAt(M, 20) === 140 && C.buyersAt(M, 40) === 48 && C.buyersAt(M, 60) === 20 && Math.max.apply(null, M) === 79 && C.BEND.at === 40 && C.BEND.above === 1 && C.BEND.below === 5,
+      "the bend: 240 buyers, 140 at 20, 48 at 40, 20 at 60, the last at 79");
+check(C.buyersAt(M, 70) - C.buyersAt(M, 71) === 1 && C.buyersAt(M, 10) - C.buyersAt(M, 11) === 5 && C.schedule(M).every(function (pq, i, all) { return i === 0 || pq[1] <= all[i - 1][1]; }), "a pound off brings 1 more buyer high up and 5 more low down");
+check(mBest.price === 32 && mBest.buyers === 81 && mBest.profit === 1377, "its best price is 32: 81 buyers, 1,377");
+check(near(mLine.a, 64.138, 0.001) && near(mLine.b, 0.2996, 0.0001) && near(mLp.price, 39.569, 0.001) && mLp.rounded === 40 && mLp.buyers === 48 && mLp.profit === 1200, "one line says 40: 48 buyers, 1,200 (87% of the best): " + JSON.stringify(mLp));
+check(mTwo.split === 44 && mTwo.pick === "low" && mTwo.high.where === "inside" && mTwo.low.where === "inside" && near(mTwo.high.a, 79.502, 0.001) && near(mTwo.high.b, 0.9587, 0.0001) && near(mTwo.low.a, 49.318, 0.001) && near(mTwo.low.b, 0.2074, 0.0001)
+      && near(mTwo.price, 32.159, 0.001) && mTwo.rounded === 32 && mTwo.buyers === 81 && mTwo.profit === 1377, "two lines, split at 44, say 32: the best: " + JSON.stringify(mTwo));
+check(near(mLine.sse, 3841, 1) && mTwo.sse < 25, "and they follow the demand almost exactly: squared error 24 against 3,841");
+var bySplit = []; for (var st = 32; st <= 56; st++) bySplit.push(C.twoLines(M, 15, st).profit / 1377);
+check(Math.min.apply(null, bySplit) >= 0.99 && C.twoLines(M, 15, 60).profit === 1340 && C.twoLines(M, 15, 20).profit === 1161, "any split from 32 to 56 gives 99% or more; 60 gives 97%, and 20, on the wrong side of the bend, 84%");
+check(C.profitCurve === undefined && C.madeUpBids === undefined && C.curveBids === undefined && C.CURVE === undefined, "the saw-tooth profit curve, the market of fans and others and the exponential curve are gone");
 check(C.buyersAt(A, 0) === 69 && C.buyersAt(A, 50) === 6 && C.buyersAt(A, 51) === 0, "buyers at 0, at the cap, above it");
 check(C.clean(A, { dropZero: true }).length === 68 && C.clean(A, { above: 49 }).length === 63, "cleaning: one zero, six at the cap");
 // ---- without the bids at the most the auction accepted (50), which is how the page starts: a bid of the maximum

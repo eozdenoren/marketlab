@@ -349,15 +349,20 @@ var PricingCore = (function () {
     for (var t = 1; t < pts.length; t++) if (splitFit(pts, t)) { if (lo == null) lo = t; hi = t; }
     return lo == null ? null : [lo, hi];
   }
-  // A made-up demand that is a curve, not a straight line, to show what two lines are for (nobody's bids): 200
-  // buyers, and every 14 pounds on the price halves the number who would buy, Q(P) = 200 x 0.5^(P / 14), to the
-  // nearest buyer at each whole pound. No groups of buyers: one smooth curve with a long thin tail. At a cost of
-  // 15 the best price is 36 (34 buyers, 714); one line, pulled up by the tail, says 48 (88% of that); two lines
-  // follow the curve far better (a ninth of the squared error) and say 32 (98%).
-  var CURVE = { buyers: 200, half: 14 };
-  function curveBids() {
-    var bids = [], q = function (p) { return Math.round(CURVE.buyers * Math.pow(0.5, p / CURVE.half)); };
-    for (var p = 0; q(p) > 0; p++) for (var k = q(p) - q(p + 1); k > 0; k--) bids.push(p);
+  // A made-up demand that bends, to show what two lines are for (nobody's bids): 240 buyers, nobody above 80. Above
+  // about 40 each pound off the price brings 1 more buyer; below about 40 it brings 5 more; the bend between is
+  // rounded, so the demand is one smooth curve and not two groups of buyers:
+  //     Q(P) = (80 - P) + 4 x 3 x ln(1 + e^((40 - P) / 3)),  to the nearest buyer at each whole pound.
+  // One line cuts across the bend; two lines, one each side of it, follow the demand almost exactly (squared error
+  // 3,841 against 24). At a cost of 15: best price 32 (81 buyers, 1,377); one line 40 (87% of that); two lines 32,
+  // and any split from 32 to 56 gives 99% or more. Chosen after two examples that did not serve (14 November
+  // 2026): two groups of buyers ("not the point", the user) and an exponential demand, where one line is already
+  // good unless the demand has a long thin tail, and where the two lines then hug the axis and depend on the split.
+  var BEND = { top: 80, at: 40, above: 1, below: 5, round: 3 };
+  function bendBids() {
+    var B = BEND, bids = [];
+    var q = function (p) { return p >= B.top ? 0 : Math.round(B.above * (B.top - p) + (B.below - B.above) * B.round * Math.log(1 + Math.exp((B.at - p) / B.round))); };
+    for (var p = 0; p < B.top; p++) for (var k = q(p) - q(p + 1); k > 0; k--) bids.push(p);
     return bids;
   }
   // One price for every set against a price per set.
@@ -460,7 +465,7 @@ var PricingCore = (function () {
            bestSeats: bestSeats, fullPlane: fullPlane, fareText: fareText, plain: plain, inverseText: inverseText,
            profitChartHtml: profitChartHtml, demandChartHtml: demandChartHtml, lineThrough: lineThrough,
            buyersAt: buyersAt, profitAtPrice: profitAtPrice, clean: clean, schedule: schedule, bestPrice: bestPrice, fitPoints: fitPoints, fitLine: fitLine, linePricing: linePricing,
-           bestSplit: bestSplit, twoLines: twoLines, splitRange: splitRange, CURVE: CURVE, curveBids: curveBids,
+           bestSplit: bestSplit, twoLines: twoLines, splitRange: splitRange, BEND: BEND, bendBids: bendBids,
            segmentation: segmentation, histogram: histogram, median: median, chart: chart };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = PricingCore;
@@ -921,13 +926,14 @@ if (typeof module !== "undefined" && module.exports) module.exports = MOCHA_DATA
     if (mine) out.push({ key: "mine", label: "Your stream (" + mine.label + ", " + mine.bids.length + " bids)", parts: [mine] });
     DATA.streams.forEach(function (s) { if (!mine || s.code !== mine.code) out.push({ key: s.code, label: s.label + ", " + DATA.year + " (" + s.bids.length + " bids)", parts: [s] }); });
     if (DATA.streams.length > 1) out.push({ key: "all", label: "All " + DATA.streams.length + " streams, " + DATA.year + " (" + DATA.streams.reduce(function (n, s) { return n + s.bids.length; }, 0) + " bids)", parts: DATA.streams });
-    var made = C.curveBids();
-    out.push({ key: "curve", label: "A curved demand, made up (" + made.length + " buyers)", parts: [{ bids: made, max: null }], madeUp: true });
+    var made = C.bendBids();
+    out.push({ key: "bend", label: "A demand that bends, made up (" + made.length + " buyers)", parts: [{ bids: made, max: null }], madeUp: true });
     return out;
   }
   // What the made-up demand is, in words (the numbers are the core's).
   function madeUpNote() {
-    return "Made up, to show what two lines are for; nobody's bids. " + C.CURVE.buyers + " buyers whose demand is a curve, not a straight line: every " + money(C.CURVE.half) + " on the price halves the number who would buy.";
+    var B = C.BEND;
+    return "Made up, to show what two lines are for; nobody's bids. A demand that bends: above about " + money(B.at) + ", each £1 off the price brings " + B.above + " more buyer" + (B.above === 1 ? "" : "s") + "; below it, " + B.below + " more.";
   }
   // The bids at the most the auction accepted, over some streams: how many, and that maximum when the streams share it.
   function capInfo(streams) {
@@ -1001,57 +1007,46 @@ if (typeof module !== "undefined" && module.exports) module.exports = MOCHA_DATA
   function readMocha() { commitMocha(); renderMocha(); }
   function lineText(l) { return "P = " + fmt(l.a, 2) + " − " + fmt(l.b, 3) + " Q"; }
   function shareOfBest(profit, r) { return r.best.profit > 0 ? Math.round(100 * profit / r.best.profit) + "%" : "–"; }
-  // The demand from the bids as a staircase, with what the method in view adds to it: nothing (every price), the
-  // fitted line and its marginal revenue (one line), or the two segments' lines and the split (two lines).
+  // The demand from the bids as a staircase. The first view marks the user's own price and the best one. A line's
+  // view draws the demand thinner and the fitted line or lines thick over it, and marks the price they lead to
+  // beside the best price: nothing else, so that the lines are what one sees.
   function demandChart(r, mode) {
-    var sched = C.schedule(r.bids), pts = [], top = sched.length - 1, K = C.COLORS;
+    var sched = C.schedule(r.bids), pts = [], top = sched.length - 1, K = C.COLORS, fitted = mode !== "direct";
     for (var k = top; k >= 1; k--) { pts.push([sched[k][1], k]); pts.push([sched[k][1], k - 1]); }
     pts.push([sched[0][1], 0]);
     var n = r.bids.length, ytop = top;
-    var lines = [{ pts: pts, color: K.red, width: 2.5, name: "Demand: buyers at each price" }], hlines = [{ y: r.mc, label: "cost", color: K.grey }];
-    var markers = [{ x: r.buyers, y: r.price, color: K.black, name: "Your price", title: "Price " + money(r.price) + ": " + r.buyers + " buyers" },
-                   { x: r.best.buyers, y: r.best.price, color: K.green, hollow: true, name: r.madeUp ? "Best price on this demand" : "Best price on these bids", label: money(r.best.price), title: "Best price " + money(r.best.price) + ": " + r.best.buyers + " buyers, profit " + money(r.best.profit) }];
-    var onBids = r.madeUp ? "buyers on the curve" : "buyers on the bids";
+    var lines = [{ pts: pts, color: K.red, width: fitted ? 1.75 : 2.5, name: "Demand: buyers at each price" }], hlines = [{ y: r.mc, label: "cost", color: K.grey }];
+    var bestMark = { x: r.best.buyers, y: r.best.price, color: K.green, hollow: true, name: "The best price", label: money(r.best.price), title: "Best price " + money(r.best.price) + ": " + r.best.buyers + " buyers, profit " + money(r.best.profit) };
+    var markers = fitted ? [bestMark] : [{ x: r.buyers, y: r.price, color: K.black, name: "Your price", title: "Price " + money(r.price) + ": " + r.buyers + " buyers" }, bestMark];
     if (mode === "line" && r.line && r.lp) {
       ytop = Math.max(top, r.line.a);
-      lines.push({ pts: [[0, r.line.a], [r.line.a / r.line.b, 0]], color: K.purple, width: 2, dash: "dash", name: "Fitted line " + lineText(r.line) });
+      lines.push({ pts: [[0, r.line.a], [r.line.a / r.line.b, 0]], color: K.purple, width: 3, name: "The line: " + lineText(r.line) });
       lines.push({ pts: [[0, r.line.a], [r.line.a / (2 * r.line.b), 0]], color: K.purple, width: 1.5, dash: "dot", name: "Its marginal revenue" });
-      if (r.lp.lineQ > 0) markers.push({ x: r.lp.lineQ, y: r.lp.price, color: K.purple, hollow: true, name: "The line's price: buyers the line expects", title: C.fareText(r.lp.price) + ": the line expects " + fmt(r.lp.lineQ, 1) + " buyers" });
-      markers.push({ x: r.lp.buyers, y: r.lp.rounded, color: K.purple, name: "To the nearest pound: " + onBids, title: money(r.lp.rounded) + ": " + r.lp.buyers + " " + onBids });
+      markers.push({ x: r.lp.buyers, y: r.lp.rounded, color: K.purple, r: 6.5, name: "The line's price", label: money(r.lp.rounded), title: "The line's price " + money(r.lp.rounded) + ": " + r.lp.buyers + " buyers, profit " + money(r.lp.profit) });
     }
     if (mode === "two" && r.two) {
       var t = r.two, hiTop = Math.min(t.high.a, top * 1.08);
-      lines.push({ pts: [[(t.high.a - hiTop) / t.high.b, hiTop], [(t.high.a - t.split) / t.high.b, t.split]], color: K.orange, width: 2, dash: "dash", name: "High segment " + lineText(t.high) });
-      lines.push({ pts: [[(t.low.a - t.split) / t.low.b, t.split], [t.low.a / t.low.b, 0]], color: K.blue, width: 2, dash: "dash", name: "Low segment " + lineText(t.low) });
-      hlines.push({ y: t.split, label: "split at " + money(t.split), color: K.orange });
-      if (t.lineQ > 0) markers.push({ x: t.lineQ, y: t.price, color: K.orange, hollow: true, name: "The two lines' price: buyers the lines expect", title: C.fareText(t.price) + ": the lines expect " + fmt(t.lineQ, 1) + " buyers" });
-      markers.push({ x: t.buyers, y: t.rounded, color: K.orange, name: "To the nearest pound: " + onBids, title: money(t.rounded) + ": " + t.buyers + " " + onBids });
+      lines.push({ pts: [[(t.high.a - hiTop) / t.high.b, hiTop], [(t.high.a - t.split) / t.high.b, t.split]], color: K.orange, width: 3, name: "Line for " + money(t.split) + " and above: " + lineText(t.high) });
+      lines.push({ pts: [[(t.low.a - t.split) / t.low.b, t.split], [t.low.a / t.low.b, 0]], color: K.blue, width: 3, name: "Line below " + money(t.split) + ": " + lineText(t.low) });
+      hlines.push({ y: t.split, label: "split at " + money(t.split), color: K.grey });
+      markers.push({ x: t.buyers, y: t.rounded, color: K.orange, r: 6.5, name: "The two lines' price", label: money(t.rounded), title: "The two lines' price " + money(t.rounded) + ": " + t.buyers + " buyers, profit " + money(t.profit) });
     }
     return C.chart({ title: "Demand from the bids", h: 380, x: { max: n * 1.04, label: r.madeUp ? "Buyers (who would pay at least the price)" : "Buyers (bids at least the price)" }, y: { max: ytop * 1.08, label: "Price (£)" }, lines: lines, hlines: hlines, markers: markers });
   }
   // Profit against the price, at the whole-pound prices that can be charged, with the price each method gives.
-  // The view of a line also shows the profit that line expects at each price: for a straight-line demand that is
-  // a parabola (the "quadratic" one can see in the bumpy curve), and the line's price is its top.
-  function profitChartMocha(r, mode) {
+  // On the first view only: a line's view is the demand, three sentences and the table.
+  function profitChartMocha(r) {
     var K = C.COLORS, top = Math.ceil(Math.max.apply(null, r.bids)), pts = [], high = Math.max(r.best.profit, 1), ymin = 0;
     for (var p = 0; p <= top; p++) pts.push([p, C.profitAtPrice(r.bids, p, r.mc)]);
     pts.push([top + 1, 0]);                      // above the highest bid nobody buys
     pts.forEach(function (xy) { ymin = Math.min(ymin, xy[1]); });
-    function hill(line, from, to) { var out = []; for (var x = from; x <= to + 1e-9; x += 0.25) out.push([x, (x - r.mc) * Math.max(0, (line.a - x) / line.b)]); return out; }
-    var lines = [{ pts: pts, color: K.blue, width: 2, name: "Profit at each whole-pound price" }];
-    if (mode === "line" && r.line && r.lp) { lines.push({ pts: hill(r.line, 0, Math.min(r.line.a, top + 1)), color: K.purple, width: 2, dash: "dash", name: "What the line expects" }); high = Math.max(high, r.lp.expected); }
-    if (mode === "two" && r.two) {
-      lines.push({ pts: hill(r.two.high, r.two.split, Math.min(r.two.high.a, top)), color: K.orange, width: 2, dash: "dash", name: "What the high line expects" });
-      lines.push({ pts: hill(r.two.low, 0, Math.min(r.two.low.a, r.two.split)), color: K.blue, width: 2, dash: "dash", name: "What the low line expects" });
-      high = Math.max(high, r.two.high.expected, r.two.low.expected);
-    }
     ymin = Math.max(ymin, -0.3 * high);          // the losses far below the cost run off the bottom: they would flatten the part that matters
     var markers = [{ x: r.price, y: r.profit, color: K.black, name: "Your price", title: "Your price " + money(r.price) + ": profit " + C.fareText(r.profit) },
                    { x: r.best.price, y: r.best.profit, color: K.green, hollow: true, name: "1. Every price: the best", label: money(r.best.price), title: "Best price " + money(r.best.price) + ": profit " + money(r.best.profit) }];
     if (r.lp) markers.push({ x: r.lp.rounded, y: r.lp.profit, color: K.purple, hollow: true, name: "2. One line's price", title: "One line: " + money(r.lp.rounded) + ", profit " + money(r.lp.profit) });
     if (r.two) markers.push({ x: r.two.rounded, y: r.two.profit, color: K.orange, hollow: true, name: "3. Two lines' price", title: "Two lines: " + money(r.two.rounded) + ", profit " + money(r.two.profit) });
     return C.chart({ title: "Profit against the price", h: 340, x: { max: top + 2, label: "Price (£)" }, y: { min: ymin, max: high * 1.1, label: "Profit (£)" },
-                     lines: lines, vlines: [{ x: r.mc, label: "cost", color: K.grey }], markers: markers });
+                     lines: [{ pts: pts, color: K.blue, width: 2, name: "Profit at each whole-pound price" }], vlines: [{ x: r.mc, label: "cost", color: K.grey }], markers: markers });
   }
   // The three methods side by side on the bids in view; the method whose view is open is marked.
   function methodsTable(r, mode) {
@@ -1065,49 +1060,49 @@ if (typeof module !== "undefined" && module.exports) module.exports = MOCHA_DATA
                                                                                                  : '<td class="num" colspan="4">no line can be fitted</td>') + '</tr>';
       }).join("") + '</tbody></table></div>';
   }
-  // What a line's price earns: charged to the nearest pound, since the bids are in whole pounds.
-  function chargedText(v, r) {
-    var whole = Math.abs(v.price - v.rounded) < 0.005;
-    var on = r.madeUp ? 'On the curve itself' : 'On the actual bids', why = r.madeUp ? 'Prices are in whole pounds here' : 'The bids are in whole pounds';
-    return (whole ? on + ' that price' : why + ', so the price to charge is the nearest pound, <b>' + money(v.rounded) + '</b>. ' + on + ' it') +
-           ' sells ' + v.buyers + ' and earns <b>' + money(v.profit) + '</b>, ' + shareOfBest(v.profit, r) + ' of the best.';
-  }
   function directText(r) {
     return '<p class="reveal-line">Best price on ' + (r.madeUp ? 'this demand' : 'these bids') + ': <b>' + money(r.best.price) + '</b>, ' + r.best.buyers + ' buyers, profit <b>' + money(r.best.profit) + '</b>. With ' + (r.madeUp ? 'the whole demand' : 'every bid') + ' known there is nothing to estimate: try every price and keep the best.</p>';
   }
-  // One line: MR = MC and the midpoint rule are two routes to the same price.
+  // A line's view tells its story in three short steps: the line or lines, the price they give, the result.
+  function step(n, title, html) { return '<p class="reveal-line"><b>' + n + '. ' + title + '.</b> ' + html + '</p>'; }
+  // A price as a line gives it, and in whole pounds when it is not whole (the bids are in whole pounds: to the
+  // penny, 30.21 would lose everyone who bid 30).
+  function inPounds(v, lead) {
+    return Math.abs(v.price - v.rounded) < 0.005 ? lead + ' <b>' + money(v.rounded) + '</b>.' : lead + ' ' + C.fareText(v.price) + '; in whole pounds, <b>' + money(v.rounded) + '</b>.';
+  }
+  function resultStep(v, r) { return step(3, "The result", 'At ' + money(v.rounded) + ', ' + v.buyers + ' buy and the profit is <b>' + money(v.profit) + '</b>: ' + shareOfBest(v.profit, r) + ' of the best.'); }
+  // One line: MR = MC and the midpoint rule are two ways to say the same price.
   function lineTextHtml(r) {
     if (!r.line || !r.lp) return '<p class="caption">No line can be fitted to these bids.</p>';
     var l = r.line, lp = r.lp;
-    return '<p class="reveal-line">The straight line fitted to the demand schedule: <b>' + lineText(l) + '</b>.</p>' +
-      '<p class="reveal-line"><b>MR = MC:</b> the line\'s marginal revenue is ' + fmt(l.a, 2) + ' − ' + fmt(2 * l.b, 3) + ' Q, which equals the cost of ' + money(r.mc) + ' at Q = ' + fmt(lp.lineQ, 1) + '; the line\'s price there is <b>' + C.fareText(lp.price) + '</b>.</p>' +
-      '<p class="reveal-line"><b>Midpoint rule:</b> half-way between the line\'s choke price (' + money(l.a, 2) + ') and the cost (' + money(r.mc) + ') is the same <b>' + C.fareText(lp.price) + '</b>.</p>' +
-      '<p class="reveal-line">The line expects ' + fmt(lp.lineQ) + ' buyers and a profit of ' + money(lp.expected) + ' there. ' + chargedText(lp, r) + '</p>';
+    return step(1, "The line", 'The straight line closest to the demand: <b>' + lineText(l) + '</b>.') +
+           step(2, "Its price", 'MR = MC on the line is half-way between its choke price (' + money(l.a, 2) + ') and the cost (' + money(r.mc) + '). ' + inPounds(lp, 'That is')) +
+           resultStep(lp, r);
   }
   function splitControl(r) {
     var shown = r.typed != null ? r.typed : r.auto, isAuto = r.typed == null || r.typed === r.auto;
     return '<div class="row" style="align-items:center;margin:2px 0 4px"><label for="mo-split" style="margin:0">Split the demand at £</label><input type="number" id="mo-split" step="1" min="1" style="width:90px" value="' + (shown != null ? esc(shown) : "") + '" data-shown="' + (shown != null ? esc(shown) : "") + '">' +
       '<button type="button" class="small" id="mo-split-auto"' + (isAuto ? " disabled" : "") + '>Best-fitting split</button></div>' +
-      '<p class="caption" style="margin:0 0 6px">Prices at or above the split are the high segment, prices below it the low segment; each gets its own line. ' +
-      (r.auto != null ? 'The best-fitting split, the one whose two lines leave the smallest squared error, is ' + money(r.auto) + '. Move it and watch the price.' : '') + '</p>';
+      '<p class="caption" style="margin:0 0 6px">One line for prices at or above the split, one for prices below. ' + (r.auto != null ? 'The split that fits best is ' + money(r.auto) + '; try others.' : '') + '</p>';
   }
-  function segmentText(s, isHigh, t, mc) {
-    var h = '<p class="reveal-line"><b>' + (isHigh ? 'High segment, prices of ' + money(t.split) + ' and above' : 'Low segment, prices under ' + money(t.split)) + ':</b> ' + lineText(s) +
-            '. MR = MC gives ' + C.fareText(s.mid) + ', half-way between its choke price (' + money(s.a, 2) + ') and the cost';
-    if (s.where === "inside") h += ', inside the segment; the line expects ' + money(s.expected) + ' there.';
-    else if (isHigh && s.where === "above") h += ', above the highest bid (' + money(t.top) + '), where there is nothing to fit: the segment\'s best price is ' + money(t.top) + ', and the line expects ' + money(s.expected) + ' there.';
-    else if (isHigh) h += ', below the split, where this line does not hold: the segment\'s best price is the split, ' + money(t.split) + ', and the line expects ' + money(s.expected) + ' there.';
-    else h += ', not below the split, where this line does not hold: the segment\'s best price is just under ' + money(t.split) + ', and the line expects ' + money(s.expected) + ' there.';
-    return h + '</p>';
+  // What MR = MC gives on one of the two lines, as a clause. A line's price counts only among the prices the line
+  // was fitted to; outside them, the line's best price is the nearest end of its range.
+  function linePriceWords(s, isHigh, t) {
+    var name = isHigh ? ' on the first line' : ' on the second';
+    if (s.where === "inside") return C.fareText(s.mid) + name;
+    if (isHigh && s.where === "above") return C.fareText(s.mid) + name + ' (above the highest bid, so its best price is ' + money(t.top) + ')';
+    if (isHigh) return C.fareText(s.mid) + name + ' (below the split, where that line stops, so its best price is ' + money(t.split) + ')';
+    return C.fareText(s.mid) + name + ' (not below the split, where that line stops, so its best price is just under ' + money(t.split) + ')';
   }
   function twoTextHtml(r) {
     if (!r.two) {
-      return '<div class="info">' + (r.typed != null && r.range ? 'Two lines cannot be fitted with the split at ' + money(r.typed) + ': each segment needs at least three prices and a falling line. Try a split between ' + money(r.range[0]) + ' and ' + money(r.range[1]) + ', or the best-fitting one.'
+      return '<div class="info">' + (r.typed != null && r.range ? 'Two lines cannot be fitted with the split at ' + money(r.typed) + ': each needs at least three prices and has to fall. Try a split between ' + money(r.range[0]) + ' and ' + money(r.range[1]) + ', or the best-fitting one.'
                                                                   : 'Two lines cannot be fitted to these bids.') + '</div>';
     }
-    var t = r.two, won = t.pick === "high" ? t.high : t.low, lost = t.pick === "high" ? t.low : t.high;
-    return segmentText(t.high, true, t, r.mc) + segmentText(t.low, false, t, r.mc) +
-      '<p class="reveal-line">The lines expect more from the ' + t.pick + ' segment (' + money(won.expected) + ' against ' + money(lost.expected) + '), so the two lines say <b>' + C.fareText(t.price) + '</b>. ' + chargedText(t, r) + '</p>';
+    var t = r.two, T = money(t.split), first = t.pick === "high", won = first ? t.high : t.low, lost = first ? t.low : t.high;
+    return step(1, "The lines", 'For prices of ' + T + ' and above: <b>' + lineText(t.high) + '</b>. For prices below ' + T + ': <b>' + lineText(t.low) + '</b>.') +
+           step(2, "Their prices", 'MR = MC gives ' + linePriceWords(t.high, true, t) + ' and ' + linePriceWords(t.low, false, t) + '. The ' + (first ? 'first' : 'second') + ' promises more profit (' + money(won.expected) + ' against ' + money(lost.expected) + '). ' + inPounds(t, 'So the price is')) +
+           resultStep(t, r);
   }
   function histChart(r) {
     var bins = C.histogram(r.bids, 5), ymax = Math.max.apply(null, bins.map(function (b) { return b.n; })) * 1.15;
@@ -1156,7 +1151,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = MOCHA_DATA
     } else if (m.inner === "segments") h += segmentsPanel(r).html;
     else {
       h += (m.inner === "two" ? splitControl(r) : "") + demandChart(r, m.inner) +
-           (m.inner === "direct" ? directText(r) : m.inner === "line" ? lineTextHtml(r) : twoTextHtml(r)) + methodsTable(r, m.inner) + profitChartMocha(r, m.inner);
+           (m.inner === "direct" ? directText(r) : m.inner === "line" ? lineTextHtml(r) : twoTextHtml(r)) + methodsTable(r, m.inner) + (m.inner === "direct" ? profitChartMocha(r) : "");
     }
     el.innerHTML = h;
     saveLocal();

@@ -68,14 +68,18 @@ record is never touched while an assignment runs on it.
   schedule, where MR = MC and the midpoint rule give the same price; (3) fit
   two lines, a high and a low segment split at a price (the best-fitting
   split to start with, and the user can move it). A table sets the three
-  against each other on the actual bids, and the profit chart (profit at
-  each whole-pound price) carries the three prices; on a line's view it
-  also shows the profit hill that line expects, a parabola. The Bids list
-  ends with a made-up curved demand (200 buyers, halved by every 14 pounds
-  on the price; `curveBids` in the core): one smooth curve with a long
-  tail, no groups of buyers (the user: explicit high and low segments are
-  "not the point"). There one line earns 88% of the best and two lines
-  98%; on the class's own bids two lines add little. Nothing of the Mocha
+  against each other on the actual bids. A line's view is the demand with
+  the line or lines drawn thick on it, three short steps (the lines, the
+  price they give, the result) and that table; the first view also charts
+  the profit at each whole-pound price with the three prices marked. The
+  Bids list ends with a made-up demand that bends (240 buyers: above about
+  40 a pound off the price brings 1 more buyer, below it 5 more, with a
+  rounded bend; `bendBids` in the core). One line cuts across the bend and
+  earns 87% of the best; two lines follow the demand and find the best,
+  and any split from 32 to 56 gives 99% or more. Two earlier examples did
+  not serve: two groups of buyers ("not the point", the user) and an
+  exponential demand (one line is already good there unless the tail is
+  long, and then the two lines hug the axis and depend on the split). Nothing of the Mocha
   tab is remembered between visits: it always opens on the class's own
   bids with only the bids at the cap left out (a remembered "ignore bids
   above 49" twice made the cap box seem dead). A line's price is charged to the nearest pound, the bids
