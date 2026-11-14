@@ -63,26 +63,32 @@ record is never touched while an assignment runs on it.
   40% and demand doubled are a class question on the slides).
 * **Mocha.** Pricing on the class's own Session 1 bids (`src/mocha_data.js`,
   written by `tools/mocha_data.py` from the auction sheet, amounts only; this
-  year's three streams, no earlier year). Three ways to choose the price,
-  each a view: (1) try every price; (2) fit one straight line to the demand
-  schedule, where MR = MC and the midpoint rule give the same price; (3) fit
-  two lines, a high and a low segment split at a price (the best-fitting
-  split to start with, and the user can move it). A table sets the three
-  against each other on the actual bids. A line's view is the demand with
-  the line or lines drawn thick on it, three short steps (the lines, the
-  price they give, the result) and that table; the first view also charts
-  the profit at each whole-pound price with the three prices marked. The
+  year's three streams, no earlier year). The tab computes the price by four
+  methods and nothing else (there is no price of one's own to try: the user,
+  14 November 2026): (1) brute force, every price tried; (2) the mid-point
+  rule, half-way between the choke price and the cost, with the highest bid
+  counted for the choke price (`midpointPricing` in the core); (3) one
+  regression, a straight line fitted to the demand schedule, where MR = MC
+  is the mid-point rule again with the line's choke price; (4) a segmented
+  regression, two lines split at a price (the best-fitting split to start
+  with, and the user can move it). A table of the four on the actual bids
+  heads the results in every view. Each method has a view: the demand with
+  what the method uses drawn on it (the choke price, the line, the two
+  lines) and three short steps (what it starts from, the price that gives,
+  the result); the brute-force view charts the profit at each whole-pound
+  price with the four prices marked. The best price is a wide ring, so it
+  shows around a method's price that lands on it. The
   Bids list ends with a made-up demand that bends (240 buyers: above about
   40 a pound off the price brings 1 more buyer, below it 5 more, with a
-  rounded bend; `bendBids` in the core). One line cuts across the bend and
-  earns 87% of the best; two lines follow the demand and find the best,
-  and any split from 32 to 56 gives 99% or more. Two earlier examples did
+  rounded bend; `bendBids` in the core). One regression cuts across the bend
+  and earns 87% of the best; the segmented regression follows the demand and
+  finds the best, and any split from 32 to 56 gives 99% or more. Two earlier examples did
   not serve: two groups of buyers ("not the point", the user) and an
   exponential demand (one line is already good there unless the tail is
   long, and then the two lines hug the axis and depend on the split). Nothing of the Mocha
   tab is remembered between visits: it always opens on the class's own
   bids with only the bids at the cap left out (a remembered "ignore bids
-  above 49" twice made the cap box seem dead). A line's price is charged to the nearest pound, the bids
+  above 49" twice made the cap box seem dead). A method's price is charged to the nearest pound, the bids
   being in whole pounds (to the penny, 30.21 would lose everyone who bid
   30). The bids at the most the auction accepted (50) are left out unless
   a box is unticked: a pile sits at the maximum whatever the maximum is, so

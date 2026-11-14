@@ -33,7 +33,7 @@
   // ---- state ----------------------------------------------------------------------------------------------------
   var S = { classCode: "", rawClass: "", classInvalid: false, projector: false, group: null, editingGroup: false,
             tab: "challenge", challenge: null, challengeJson: "", flying: false, flyError: "", howOpen: null,
-            mocha: { dataset: "", cost: DATA.cost || 15, price: "", dropCap: true, dropZero: false, above: "", inner: "direct", split: "" } };   // split "": the best-fitting one
+            mocha: { dataset: "", cost: DATA.cost || 15, dropCap: true, dropZero: false, above: "", inner: "direct", split: "" } };   // split "": the best-fitting one
   function groupKey() { return S.group ? "Group " + S.group.number : (S.projector ? "Projector" : "_"); }
   function groupPin() { return S.group && S.group.pin ? String(S.group.pin) : ""; }
   function groupNames() { return S.group && S.group.names ? S.group.names : ""; }
@@ -432,14 +432,17 @@
   }
 
   // ---- Mocha --------------------------------------------------------------------------------------------------------
-  // Three ways to choose the price on the class's own bids: try every price, fit one line to the demand, fit two
-  // lines (a high and a low segment). The bids are this year's streams, all collected the same way; last year's,
+  // Four ways to choose the price on the class's own bids, and nothing else (the user, 14 November 2026: no price
+  // of one's own to try, "the app should just compute optimal for one regression, segmented regression, mid-point
+  // rule and brute force"): brute force (every price tried), the mid-point rule (half-way between the highest bid
+  // and the cost), one regression (a line fitted to the demand) and a segmented regression (two lines, split at a
+  // price). The bids are this year's streams, all collected the same way; last year's,
   // collected another way, were taken out on 14 November 2026. The bids at the most the auction accepted are left
   // out unless the box is unticked: a pile sits at the maximum whatever the maximum is (at 99 last year, at 50
   // this year), so those bids say "at any price", not what the student would pay. The lines' prices are charged to
   // the nearest pound, the bids being in whole pounds.
-  var METHODS = [["direct", "1. Every price"], ["line", "2. One line"], ["two", "3. Two lines"]];
-  var INNER = ["direct", "line", "two", "bids", "segments"];
+  var METHODS = [["direct", "Brute force"], ["mid", "Mid-point rule"], ["line", "One regression"], ["two", "Segmented regression"]];
+  var INNER = ["direct", "mid", "line", "two", "bids", "segments"];
   function datasets() {
     var out = [], mine = DATA.streams.filter(function (s) { return s.code === S.classCode; })[0];
     if (mine) out.push({ key: "mine", label: "Your stream (" + mine.label + ", " + mine.bids.length + " bids)", parts: [mine] });
@@ -452,7 +455,7 @@
   // What the made-up demand is, in words (the numbers are the core's).
   function madeUpNote() {
     var B = C.BEND;
-    return "Made up, to show what two lines are for; nobody's bids. A demand that bends: above about " + money(B.at) + ", each £1 off the price brings " + B.above + " more buyer" + (B.above === 1 ? "" : "s") + "; below it, " + B.below + " more.";
+    return "Made up, to show what a segmented regression is for; nobody's bids. A demand that bends: above about " + money(B.at) + ", each £1 off the price brings " + B.above + " more buyer" + (B.above === 1 ? "" : "s") + "; below it, " + B.below + " more.";
   }
   // The bids at the most the auction accepted, over some streams: how many, and that maximum when the streams share it.
   function capInfo(streams) {
@@ -476,23 +479,21 @@
     var sets = datasets(); if (!sets.length) return null;
     var ds = sets.filter(function (s) { return s.key === S.mocha.dataset; })[0] || sets[0];
     var m = S.mocha, mc = num(m.cost, 15);
-    var bids = countedBids(ds.parts), price = m.price === "" ? null : num(m.price, null);
-    if (price == null) { price = Math.round(C.median(bids) || 0); m.price = String(price); }
+    var bids = countedBids(ds.parts);
     var typed = m.split === "" || m.split == null ? null : parseFloat(m.split);
     if (typed != null && isNaN(typed)) typed = null;
     var best = C.bestPrice(bids, mc), line = C.fitLine(bids);
-    return { sets: sets, ds: ds, mc: mc, madeUp: !!ds.madeUp, cap: capInfo(ds.parts), total: ds.parts.reduce(function (n, s) { return n + s.bids.length; }, 0), bids: bids, price: price, buyers: C.buyersAt(bids, price), profit: C.profitAtPrice(bids, price, mc), best: best,
-             line: line, lp: C.linePricing(line, bids, mc), typed: typed, auto: C.bestSplit(bids), range: C.splitRange(bids), two: C.twoLines(bids, mc, typed) };
+    return { sets: sets, ds: ds, mc: mc, madeUp: !!ds.madeUp, cap: capInfo(ds.parts), total: ds.parts.reduce(function (n, s) { return n + s.bids.length; }, 0), bids: bids, best: best,
+             mid: C.midpointPricing(bids, mc), line: line, lp: C.linePricing(line, bids, mc), typed: typed, auto: C.bestSplit(bids), range: C.splitRange(bids), two: C.twoLines(bids, mc, typed) };
   }
   function buildMocha() {
     var el = $("tab-mocha");
     if (!datasets().length) { el.innerHTML = '<div class="info">No bids are built into this copy of the page.</div>'; return; }
-    // One panel: the price first, then the data it is tried on; the bids to ignore are folded away until used.
+    // One panel: the bids and the cost; the bids to ignore are folded away until used.
     el.innerHTML = '<p class="caption" style="margin:0 0 6px">Each bid is the most one student said they would pay for ' + esc(DATA.item || "Mocha") + ' in Session 1. At a price, everyone whose bid is at least the price buys. ' +
-      'Three ways to choose the price: try every price, fit one line to the demand, or fit two.</p>' +
+      'Four ways to choose the price: brute force (try every price), the mid-point rule, one regression, a segmented regression.</p>' +
       '<div class="cols-5-7"><div><div class="panel">' +
-      '<label for="mo-price" style="margin-top:0">Your price (£)</label><input type="number" id="mo-price" step="1" min="0" style="font-size:1.3rem">' +
-      '<label for="mo-data">Bids</label><select id="mo-data"></select>' +
+      '<label for="mo-data" style="margin-top:0">Bids</label><select id="mo-data"></select>' +
       '<p class="caption" id="mo-note" style="margin:4px 0 0" hidden></p>' +
       '<div class="radio" id="mo-cap-row" style="margin-top:8px"><label><input type="checkbox" id="mo-cap"> <span id="mo-cap-text"></span></label></div>' +
       '<p class="caption" id="mo-count" style="margin:2px 0 0"></p>' +
@@ -501,8 +502,8 @@
       '<div class="radio"><label><input type="checkbox" id="mo-zero"> Bids of £0</label></div>' +
       '<div class="row"><label for="mo-above" style="margin:0">Bids above £</label><input type="number" id="mo-above" step="1" min="0" placeholder="none" style="width:110px"></div></details>' +
       '</div></div><div id="mo-results"></div></div>';
-    $("mo-data").onchange = function () { S.mocha.dataset = this.value; S.mocha.price = ""; S.mocha.split = ""; renderMocha(); };
-    ["mo-cost", "mo-above", "mo-price"].forEach(function (id) { $(id).addEventListener("change", readMocha); });
+    $("mo-data").onchange = function () { S.mocha.dataset = this.value; S.mocha.split = ""; renderMocha(); };
+    ["mo-cost", "mo-above"].forEach(function (id) { $(id).addEventListener("change", readMocha); });
     $("mo-zero").addEventListener("change", readMocha); $("mo-cap").addEventListener("change", readMocha);
     // The views' buttons act when the mouse goes down, not only on the click. A number just typed in a box is
     // announced by the browser when the box loses the focus, which is at that same press; the results are then
@@ -519,60 +520,67 @@
   // when it differs from the one the page put in the box (which may be the best-fitting one).
   function commitMocha() {
     var m = S.mocha, sp = $("mo-split");
-    m.cost = num($("mo-cost").value, 15); m.above = $("mo-above").value === "" ? "" : String(num($("mo-above").value, "")); m.price = $("mo-price").value;
+    m.cost = num($("mo-cost").value, 15); m.above = $("mo-above").value === "" ? "" : String(num($("mo-above").value, ""));
     m.dropZero = $("mo-zero").checked; m.dropCap = $("mo-cap").checked;
     if (sp && sp.value !== sp.getAttribute("data-shown")) m.split = sp.value;
   }
   function readMocha() { commitMocha(); renderMocha(); }
   function lineText(l) { return "P = " + fmt(l.a, 2) + " − " + fmt(l.b, 3) + " Q"; }
   function shareOfBest(profit, r) { return r.best.profit > 0 ? Math.round(100 * profit / r.best.profit) + "%" : "–"; }
-  // The demand from the bids as a staircase. The first view marks the user's own price and the best one. A line's
-  // view draws the demand thinner and the fitted line or lines thick over it, and marks the price they lead to
-  // beside the best price: nothing else, so that the lines are what one sees.
+  // The demand from the bids as a staircase, with the best price marked (a wide ring, drawn first, so that it shows
+  // around a method's price that lands on it). The mid-point rule's view adds the choke
+  // price it starts from and the price it gives. A regression's view draws the demand thinner and the fitted line or
+  // lines thick over it, and marks the price they lead to: nothing else, so that the lines are what one sees.
   function demandChart(r, mode) {
-    var sched = C.schedule(r.bids), pts = [], top = sched.length - 1, K = C.COLORS, fitted = mode !== "direct";
+    var sched = C.schedule(r.bids), pts = [], top = sched.length - 1, K = C.COLORS, fitted = mode === "line" || mode === "two";
     for (var k = top; k >= 1; k--) { pts.push([sched[k][1], k]); pts.push([sched[k][1], k - 1]); }
     pts.push([sched[0][1], 0]);
     var n = r.bids.length, ytop = top;
     var lines = [{ pts: pts, color: K.red, width: fitted ? 1.75 : 2.5, name: "Demand: buyers at each price" }], hlines = [{ y: r.mc, label: "cost", color: K.grey }];
-    var bestMark = { x: r.best.buyers, y: r.best.price, color: K.green, hollow: true, name: "The best price", label: money(r.best.price), title: "Best price " + money(r.best.price) + ": " + r.best.buyers + " buyers, profit " + money(r.best.profit) };
-    var markers = fitted ? [bestMark] : [{ x: r.buyers, y: r.price, color: K.black, name: "Your price", title: "Price " + money(r.price) + ": " + r.buyers + " buyers" }, bestMark];
+    var bestMark = { x: r.best.buyers, y: r.best.price, color: K.green, hollow: true, r: 9, name: "The best price", label: money(r.best.price), title: "Best price " + money(r.best.price) + ": " + r.best.buyers + " buyers, profit " + money(r.best.profit) };
+    var markers = [bestMark];
+    if (mode === "mid" && r.mid) {
+      hlines.push({ y: r.mid.choke, label: "choke price " + money(r.mid.choke), color: K.grey });
+      markers.push({ x: r.mid.buyers, y: r.mid.rounded, color: K.black, r: 6.5, name: "The mid-point rule's price", label: money(r.mid.rounded), title: "The mid-point rule's price " + money(r.mid.rounded) + ": " + r.mid.buyers + " buyers, profit " + money(r.mid.profit) });
+    }
     if (mode === "line" && r.line && r.lp) {
       ytop = Math.max(top, r.line.a);
-      lines.push({ pts: [[0, r.line.a], [r.line.a / r.line.b, 0]], color: K.purple, width: 3, name: "The line: " + lineText(r.line) });
+      lines.push({ pts: [[0, r.line.a], [r.line.a / r.line.b, 0]], color: K.purple, width: 3, name: "The regression line: " + lineText(r.line) });
       lines.push({ pts: [[0, r.line.a], [r.line.a / (2 * r.line.b), 0]], color: K.purple, width: 1.5, dash: "dot", name: "Its marginal revenue" });
-      markers.push({ x: r.lp.buyers, y: r.lp.rounded, color: K.purple, r: 6.5, name: "The line's price", label: money(r.lp.rounded), title: "The line's price " + money(r.lp.rounded) + ": " + r.lp.buyers + " buyers, profit " + money(r.lp.profit) });
+      markers.push({ x: r.lp.buyers, y: r.lp.rounded, color: K.purple, r: 6.5, name: "The regression's price", label: money(r.lp.rounded), title: "The regression's price " + money(r.lp.rounded) + ": " + r.lp.buyers + " buyers, profit " + money(r.lp.profit) });
     }
     if (mode === "two" && r.two) {
       var t = r.two, hiTop = Math.min(t.high.a, top * 1.08);
       lines.push({ pts: [[(t.high.a - hiTop) / t.high.b, hiTop], [(t.high.a - t.split) / t.high.b, t.split]], color: K.orange, width: 3, name: "Line for " + money(t.split) + " and above: " + lineText(t.high) });
       lines.push({ pts: [[(t.low.a - t.split) / t.low.b, t.split], [t.low.a / t.low.b, 0]], color: K.blue, width: 3, name: "Line below " + money(t.split) + ": " + lineText(t.low) });
       hlines.push({ y: t.split, label: "split at " + money(t.split), color: K.grey });
-      markers.push({ x: t.buyers, y: t.rounded, color: K.orange, r: 6.5, name: "The two lines' price", label: money(t.rounded), title: "The two lines' price " + money(t.rounded) + ": " + t.buyers + " buyers, profit " + money(t.profit) });
+      markers.push({ x: t.buyers, y: t.rounded, color: K.orange, r: 6.5, name: "The segmented regression's price", label: money(t.rounded), title: "The segmented regression's price " + money(t.rounded) + ": " + t.buyers + " buyers, profit " + money(t.profit) });
     }
     return C.chart({ title: "Demand from the bids", h: 380, x: { max: n * 1.04, label: r.madeUp ? "Buyers (who would pay at least the price)" : "Buyers (bids at least the price)" }, y: { max: ytop * 1.08, label: "Price (£)" }, lines: lines, hlines: hlines, markers: markers });
   }
   // Profit against the price, at the whole-pound prices that can be charged, with the price each method gives.
-  // On the first view only: a line's view is the demand, three sentences and the table.
+  // On the brute-force view only: that view is this chart read off; the other views are the demand and three steps.
   function profitChartMocha(r) {
     var K = C.COLORS, top = Math.ceil(Math.max.apply(null, r.bids)), pts = [], high = Math.max(r.best.profit, 1), ymin = 0;
     for (var p = 0; p <= top; p++) pts.push([p, C.profitAtPrice(r.bids, p, r.mc)]);
     pts.push([top + 1, 0]);                      // above the highest bid nobody buys
     pts.forEach(function (xy) { ymin = Math.min(ymin, xy[1]); });
     ymin = Math.max(ymin, -0.3 * high);          // the losses far below the cost run off the bottom: they would flatten the part that matters
-    var markers = [{ x: r.price, y: r.profit, color: K.black, name: "Your price", title: "Your price " + money(r.price) + ": profit " + C.fareText(r.profit) },
-                   { x: r.best.price, y: r.best.profit, color: K.green, hollow: true, name: "1. Every price: the best", label: money(r.best.price), title: "Best price " + money(r.best.price) + ": profit " + money(r.best.profit) }];
-    if (r.lp) markers.push({ x: r.lp.rounded, y: r.lp.profit, color: K.purple, hollow: true, name: "2. One line's price", title: "One line: " + money(r.lp.rounded) + ", profit " + money(r.lp.profit) });
-    if (r.two) markers.push({ x: r.two.rounded, y: r.two.profit, color: K.orange, hollow: true, name: "3. Two lines' price", title: "Two lines: " + money(r.two.rounded) + ", profit " + money(r.two.profit) });
+    var markers = [{ x: r.best.price, y: r.best.profit, color: K.green, hollow: true, r: 9, name: "Brute force: the best price", label: money(r.best.price), title: "Best price " + money(r.best.price) + ": profit " + money(r.best.profit) }];
+    if (r.mid) markers.push({ x: r.mid.rounded, y: r.mid.profit, color: K.black, hollow: true, name: "Mid-point rule", title: "Mid-point rule: " + money(r.mid.rounded) + ", profit " + money(r.mid.profit) });
+    if (r.lp) markers.push({ x: r.lp.rounded, y: r.lp.profit, color: K.purple, hollow: true, name: "One regression", title: "One regression: " + money(r.lp.rounded) + ", profit " + money(r.lp.profit) });
+    if (r.two) markers.push({ x: r.two.rounded, y: r.two.profit, color: K.orange, hollow: true, name: "Segmented regression", title: "Segmented regression: " + money(r.two.rounded) + ", profit " + money(r.two.profit) });
     return C.chart({ title: "Profit against the price", h: 340, x: { max: top + 2, label: "Price (£)" }, y: { min: ymin, max: high * 1.1, label: "Profit (£)" },
                      lines: [{ pts: pts, color: K.blue, width: 2, name: "Profit at each whole-pound price" }], vlines: [{ x: r.mc, label: "cost", color: K.grey }], markers: markers });
   }
-  // The three methods side by side on the bids in view; the method whose view is open is marked.
+  // What the tab is for: the price each of the four methods gives on the bids in view, and what it earns. It heads
+  // the results in every view; the method whose view is open is marked.
   function methodsTable(r, mode) {
-    var rows = [["direct", "1. Every price tried", r.best.price != null ? r.best : null],
-                ["line", "2. One line", r.lp && { price: r.lp.rounded, buyers: r.lp.buyers, profit: r.lp.profit }],
-                ["two", "3. Two lines" + (r.two ? ", split at " + money(r.two.split) : ""), r.two && { price: r.two.rounded, buyers: r.two.buyers, profit: r.two.profit }]];
-    return '<h3 style="margin:14px 0 4px">The three methods on ' + (r.madeUp ? 'this demand' : 'these bids') + '</h3><div class="wide"><table class="grid methods"><thead><tr><th>Method</th><th class="num">Price</th><th class="num">Buyers</th><th class="num">Profit</th><th class="num">Share of the best</th></tr></thead><tbody>' +
+    var rows = [["direct", "Brute force: every price tried", r.best.price != null ? r.best : null],
+                ["mid", "Mid-point rule" + (r.mid ? ", choke price " + money(r.mid.choke) : ""), r.mid && { price: r.mid.rounded, buyers: r.mid.buyers, profit: r.mid.profit }],
+                ["line", "One regression", r.lp && { price: r.lp.rounded, buyers: r.lp.buyers, profit: r.lp.profit }],
+                ["two", "Segmented regression" + (r.two ? ", split at " + money(r.two.split) : ""), r.two && { price: r.two.rounded, buyers: r.two.buyers, profit: r.two.profit }]];
+    return '<h3 style="margin:0 0 4px">The four methods on ' + (r.madeUp ? 'this demand' : 'these bids') + '</h3><div class="wide"><table class="grid methods"><thead><tr><th>Method</th><th class="num">Price</th><th class="num">Buyers</th><th class="num">Profit</th><th class="num">Share of the best</th></tr></thead><tbody>' +
       rows.map(function (x) {
         var v = x[2];
         return '<tr' + (x[0] === mode ? ' class="me"' : "") + '><td>' + esc(x[1]) + '</td>' + (v ? '<td class="num">' + C.fareText(v.price) + '</td><td class="num">' + v.buyers + '</td><td class="num">' + C.fareText(v.profit) + '</td><td class="num">' + shareOfBest(v.profit, r) + '</td>'
@@ -582,7 +590,7 @@
   function directText(r) {
     return '<p class="reveal-line">Best price on ' + (r.madeUp ? 'this demand' : 'these bids') + ': <b>' + money(r.best.price) + '</b>, ' + r.best.buyers + ' buyers, profit <b>' + money(r.best.profit) + '</b>. With ' + (r.madeUp ? 'the whole demand' : 'every bid') + ' known there is nothing to estimate: try every price and keep the best.</p>';
   }
-  // A line's view tells its story in three short steps: the line or lines, the price they give, the result.
+  // A method's view tells its story in three short steps: what it starts from, the price that gives, the result.
   function step(n, title, html) { return '<p class="reveal-line"><b>' + n + '. ' + title + '.</b> ' + html + '</p>'; }
   // A price as a line gives it, and in whole pounds when it is not whole (the bids are in whole pounds: to the
   // penny, 30.21 would lose everyone who bid 30).
@@ -590,11 +598,18 @@
     return Math.abs(v.price - v.rounded) < 0.005 ? lead + ' <b>' + money(v.rounded) + '</b>.' : lead + ' ' + C.fareText(v.price) + '; in whole pounds, <b>' + money(v.rounded) + '</b>.';
   }
   function resultStep(v, r) { return step(3, "The result", 'At ' + money(v.rounded) + ', ' + v.buyers + ' buy and the profit is <b>' + money(v.profit) + '</b>: ' + shareOfBest(v.profit, r) + ' of the best.'); }
-  // One line: MR = MC and the midpoint rule are two ways to say the same price.
+  // The mid-point rule fits nothing: it takes the highest bid for the choke price.
+  function midTextHtml(r) {
+    var v = r.mid;
+    return step(1, "The choke price", 'The price at which nobody buys any more, taken as ' + (r.madeUp ? 'the most any buyer would pay' : 'the highest bid') + ': <b>' + money(v.choke) + '</b>.') +
+           step(2, "Its price", 'On a straight-line demand the best price is half-way between the choke price and the cost (' + money(r.mc) + '). ' + inPounds(v, 'That is')) +
+           resultStep(v, r);
+  }
+  // One regression: MR = MC on the line is the mid-point rule again, with the line's choke price for the highest bid.
   function lineTextHtml(r) {
     if (!r.line || !r.lp) return '<p class="caption">No line can be fitted to these bids.</p>';
     var l = r.line, lp = r.lp;
-    return step(1, "The line", 'The straight line closest to the demand: <b>' + lineText(l) + '</b>.') +
+    return step(1, "The regression line", 'The straight line closest to the demand: <b>' + lineText(l) + '</b>.') +
            step(2, "Its price", 'MR = MC on the line is half-way between its choke price (' + money(l.a, 2) + ') and the cost (' + money(r.mc) + '). ' + inPounds(lp, 'That is')) +
            resultStep(lp, r);
   }
@@ -647,7 +662,7 @@
     var m = S.mocha, sel = $("mo-data");
     if (INNER.indexOf(m.inner) < 0) m.inner = "direct";      // "pricing": the one view an older page had
     sel.innerHTML = r.sets.map(function (s) { return '<option value="' + esc(s.key) + '"' + (s.key === r.ds.key ? " selected" : "") + '>' + esc(s.label) + '</option>'; }).join("");
-    $("mo-cost").value = r.mc; $("mo-price").value = r.price; $("mo-zero").checked = !!m.dropZero; $("mo-above").value = m.above;
+    $("mo-cost").value = r.mc; $("mo-zero").checked = !!m.dropZero; $("mo-above").value = m.above;
     $("mo-cap").checked = !!m.dropCap; $("mo-cap-row").hidden = !r.cap.n; $("mo-cap-text").textContent = "Leave out the " + capWords(r.cap);
     // How many bids count is always in view, so that every box is seen to act; the folded boxes open when they are in use.
     $("mo-count").textContent = r.madeUp ? "" : (r.bids.length === r.total ? r.total + " bids counted" : r.bids.length + " of " + r.total + " bids counted");
@@ -655,11 +670,10 @@
     if (m.dropZero || m.above !== "") $("mo-ignore").open = true;
     var el = $("mo-results"), n = r.bids.length;
     if (!n) { el.innerHTML = '<div class="info">No bids are left: every bid is left out. Change the boxes on the left.</div>'; saveLocal(); return; }
-    var h = '<div class="metrics">' + metric("Buyers at " + money(r.price), r.buyers, { sub: Math.round(100 * r.buyers / n) + "% of " + n + (r.madeUp ? " buyers" : " bids") }) + metric("Revenue", r.price * r.buyers, { money: true }) +
-            metric("Cost", r.mc * r.buyers, { money: true }) + metric("Profit", r.profit, { money: true, sub: r.best.profit > 0 ? Math.round(100 * r.profit / r.best.profit) + "% of the best" : "" }) + '</div>';
-    h += '<div class="tabs inner">' + METHODS.map(function (x) { return '<button type="button" data-inner="' + x[0] + '" class="' + (m.inner === x[0] ? "active" : "") + '">' + x[1] + '</button>'; }).join("") +
-         '<button type="button" data-inner="bids" class="' + (m.inner === "bids" ? "active" : "") + '">The bids</button>' +
-         (DATA.streams.length > 1 ? '<button type="button" data-inner="segments" class="' + (m.inner === "segments" ? "active" : "") + '">' + (DATA.streams.length === 3 ? "Three" : DATA.streams.length) + ' streams</button>' : "") + '</div>';
+    var h = methodsTable(r, m.inner);
+    h += '<div class="tabs inner" style="margin-top:14px">' + METHODS.map(function (x) { return '<button type="button" data-inner="' + x[0] + '" class="' + (m.inner === x[0] ? "active" : "") + '">' + x[1] + '</button>'; }).join("") +
+         '<button type="button" data-inner="bids" class="' + (m.inner === "bids" ? "active" : "") + '">Bids</button>' +
+         (DATA.streams.length > 1 ? '<button type="button" data-inner="segments" class="' + (m.inner === "segments" ? "active" : "") + '">Streams</button>' : "") + '</div>';
     if (m.inner === "bids") {
       var sorted = r.bids.slice().sort(function (x, y) { return y - x; });
       h += histChart(r) + '<p class="caption">' + n + ' bids counted (' + esc(cleaningText(m, r.cap)) + '); median ' + money(C.median(r.bids)) + ', highest ' + money(sorted[0]) + ', ' + sorted.filter(function (v) { return v === sorted[0]; }).length + ' at the highest.' +
@@ -670,7 +684,7 @@
     } else if (m.inner === "segments") h += segmentsPanel(r).html;
     else {
       h += (m.inner === "two" ? splitControl(r) : "") + demandChart(r, m.inner) +
-           (m.inner === "direct" ? directText(r) : m.inner === "line" ? lineTextHtml(r) : twoTextHtml(r)) + methodsTable(r, m.inner) + (m.inner === "direct" ? profitChartMocha(r) : "");
+           (m.inner === "direct" ? directText(r) : m.inner === "mid" ? midTextHtml(r) : m.inner === "line" ? lineTextHtml(r) : twoTextHtml(r)) + (m.inner === "direct" ? profitChartMocha(r) : "");
     }
     el.innerHTML = h;
     saveLocal();

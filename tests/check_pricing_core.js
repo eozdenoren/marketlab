@@ -111,6 +111,12 @@ check(lineOf(A0) === "27.34/27/15/180" && lineOf(B0) === "25.83/26/17/187" && li
 function twoOf(b, split) { var x = C.twoLines(b, 15, split == null ? null : split); return x ? [x.split, x.pick, x.price.toFixed(2), x.rounded, x.buyers, x.profit].join("/") : "none"; }
 check(twoOf(A0) === "33/low/25.01/25/21/210" && twoOf(B0) === "23/high/27.55/28/16/208" && twoOf(C0) === "29/low/23.26/23/10/80" && twoOf(ALL0) === "31/low/24.41/24/49/441", "two lines without the cap bids: 25 (the best), 28 (the best), 23 (89%), 24 (90%): " + [twoOf(A0), twoOf(B0), twoOf(C0), twoOf(ALL0)].join(" "));
 check(twoOf(A0, 40) === "40/low/26.14/26/16/176" && twoOf(A0, 25) === "25/high/28.96/29/11/154" && twoOf(A0, 44) === "none" && JSON.stringify(C.splitRange(A0)) === "[3,40]", "moving A's split: 40 gives 26, 25 gives 29, 44 cannot be fitted");
+// the mid-point rule: half-way between the highest bid that counts and the cost, charged to the nearest pound
+function midOf(b, mc) { var x = C.midpointPricing(b, mc == null ? 15 : mc); return [x.choke, x.price, x.rounded, x.buyers, x.profit].join("/"); }
+check(midOf(A0) === "46/30.5/31/8/128" && midOf(B0) === "40/27.5/28/16/208" && midOf(C0) === "49/32/32/4/68" && midOf(ALL0) === "49/32/32/21/357", "the mid-point rule without the cap bids: 31 (61%), 28 (the best), 32 (76%), 32 (73%): " + [midOf(A0), midOf(B0), midOf(C0), midOf(ALL0)].join(" "));
+check(midOf(A) === "50/32.5/33/14/252" && midOf(ALL) === "50/32.5/33/35/630" && midOf(M) === "79/47/47/34/1088", "with the cap bids the choke price is the cap: 33; on the made-up bend 47 (79%): " + [midOf(A), midOf(ALL), midOf(M)].join(" "));
+check(C.midpointPricing([], 15) === null && midOf([5, 5, 5]) === "5/10/10/0/0" && midOf(A0, 5) === "46/25.5/26/16/336" && C.buyersAt(A0, 26) === 16, "no bids, no price; a cost above every bid sells nothing; a lower cost moves the mid-point: " + midOf(A0, 5));
+check(near(C.linePricing(C.fitLine(A0), A0, 15).price, (C.fitLine(A0).a + 15) / 2) && C.fitLine(A0).a < C.midpointPricing(A0, 15).choke, "one regression is the same rule with the line's choke price (39.68), which is below the highest bid (46)");
 var seg0 = C.segmentation([{ name: "A", bids: A0 }, { name: "B", bids: B0 }, { name: "C", bids: C0 }], 15);
 check(seg0.uniform.price === 25 && seg0.uniform.profit === 490 && seg0.total === 508 && seg0.gain === 18, "without the cap bids one price for all three is 25 (490), three prices give 508: a gain of 18");
 check(C.schedule(A).length === 51 && C.schedule(A)[25][1] === 27, "the schedule runs 0..50 and has 27 buyers at 25");

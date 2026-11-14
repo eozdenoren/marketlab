@@ -32,6 +32,10 @@ details.how .radio, details.how .row { margin-top: 6px; }
 }
 .flights td.best { font-weight: 600; color: #1f6b2a; }
 .reveal-line { font-size: 1.05rem; margin: 6px 0; }
+/* the Mocha tab's six views: each label on one line and the six in one row from about 1,130 px of page width (a
+   second row of labels below that) */
+.tabs.inner { flex-wrap: wrap; }
+.tabs.inner button { white-space: nowrap; padding: 8px 7px; font-size: 0.9rem; }
 .legend-item { cursor: default; }
 /* several routes in one class: the routes side by side (projector, class view, instructor settings) */
 .routes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; margin: 8px 0; }

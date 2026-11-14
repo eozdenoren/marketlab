@@ -176,6 +176,10 @@ details.how .radio, details.how .row { margin-top: 6px; }
 }
 .flights td.best { font-weight: 600; color: #1f6b2a; }
 .reveal-line { font-size: 1.05rem; margin: 6px 0; }
+/* the Mocha tab's six views: each label on one line and the six in one row from about 1,130 px of page width (a
+   second row of labels below that) */
+.tabs.inner { flex-wrap: wrap; }
+.tabs.inner button { white-space: nowrap; padding: 8px 7px; font-size: 0.9rem; }
 .legend-item { cursor: default; }
 /* several routes in one class: the routes side by side (projector, class view, instructor settings) */
 .routes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; margin: 8px 0; }
@@ -345,6 +349,14 @@ var PricingCore = (function () {
     var p = (line.a + mc) / 2, q = (line.a - mc) / (2 * line.b), r = Math.round(p);
     return { price: p, rounded: r, lineQ: q, expected: (p - mc) * q, buyers: buyersAt(bids, r), profit: profitAtPrice(bids, r, mc) };
   }
+  // The mid-point rule: on a straight-line demand the best price is half-way between the choke price (the price at
+  // which nobody buys any more) and the cost. The rule fits nothing: the choke price is taken as the highest bid
+  // that counts. `rounded`, `buyers` and `profit` as in linePricing. null when there are no bids.
+  function midpointPricing(bids, mc) {
+    if (!bids.length) return null;
+    var choke = Math.max.apply(null, bids), p = (choke + mc) / 2, r = Math.round(p);
+    return { choke: choke, price: p, rounded: r, buyers: buyersAt(bids, r), profit: profitAtPrice(bids, r, mc) };
+  }
   // Two lines: the schedule split at a price. The high segment is the prices of `split` and above, the low segment
   // the prices below it; each gets its own line. A segment needs three prices and a falling line.
   var SEGMENT_MIN = 3;
@@ -504,7 +516,7 @@ var PricingCore = (function () {
            intercept: intercept, chokePrice: chokePrice, fareFor: fareFor, profitSelling: profitSelling, statusQuoProfit: statusQuoProfit, maxSeats: maxSeats,
            bestSeats: bestSeats, fullPlane: fullPlane, fareText: fareText, plain: plain, inverseText: inverseText,
            profitChartHtml: profitChartHtml, demandChartHtml: demandChartHtml, lineThrough: lineThrough,
-           buyersAt: buyersAt, profitAtPrice: profitAtPrice, clean: clean, schedule: schedule, bestPrice: bestPrice, fitPoints: fitPoints, fitLine: fitLine, linePricing: linePricing,
+           buyersAt: buyersAt, profitAtPrice: profitAtPrice, clean: clean, schedule: schedule, bestPrice: bestPrice, fitPoints: fitPoints, fitLine: fitLine, linePricing: linePricing, midpointPricing: midpointPricing,
            bestSplit: bestSplit, twoLines: twoLines, splitRange: splitRange, BEND: BEND, bendBids: bendBids,
            segmentation: segmentation, histogram: histogram, median: median, chart: chart };
 })();

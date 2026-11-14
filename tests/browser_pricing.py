@@ -255,9 +255,9 @@ def main():
             check("Now: Demand revealed" in ins.locator("#view-challenge").inner_text() and ins.locator("button[data-phase=round2]").count() == 0, "the instructor page has no round 2 step and calls the old phase revealed")
             s1.screenshot(path=os.path.join(OUT, "10_student_old_round2_phase.png"), full_page=True)
 
-            # ---- Mocha: three ways to choose the price (every price, one line, two lines), on this year's bids only.
-            # The bids at 50, the most the auction accepted, are left out to start with; the lines' prices are
-            # charged to the nearest pound.
+            # ---- Mocha: the price by four methods (brute force, the mid-point rule, one regression, a segmented
+            # regression), on this year's bids only, and no price of one's own to try. The bids at 50, the most the
+            # auction accepted, are left out to start with; the methods' prices are charged to the nearest pound.
             def results():
                 return s1.locator("#mo-results").inner_text()
 
@@ -271,34 +271,46 @@ def main():
             check(s1.locator("#mo-note").is_hidden(), "nothing is said about made-up bids while the class's own are in view")
             check(s1.locator("#mo-cap").is_checked() and s1.locator("#mo-cap-row").inner_text().strip() == "Leave out the 6 bids at £50, the most the auction accepted", "the bids at the cap are left out to start with, in view: %r" % s1.locator("#mo-cap-row").inner_text())
             check(s1.locator("#mo-count").inner_text() == "63 of 69 bids counted", "how many bids count is in view: %r" % s1.locator("#mo-count").inner_text())
-            check(s1.locator("#mo-results .tabs.inner button").all_inner_texts() == ["1. Every price", "2. One line", "3. Two lines", "The bids", "Three streams"], "the three methods, the bids and the streams: %r" % s1.locator("#mo-results .tabs.inner button").all_inner_texts())
-            s1.fill("#mo-price", "25"); s1.press("#mo-price", "Enter"); s1.locator("#mo-price").dispatch_event("change")
-            s1.get_by_text("Buyers at £25", exact=False).wait_for()
+            check(s1.locator("#mo-results .tabs.inner button").all_inner_texts() == ["Brute force", "Mid-point rule", "One regression", "Segmented regression", "Bids", "Streams"], "the four methods, the bids and the streams: %r" % s1.locator("#mo-results .tabs.inner button").all_inner_texts())
             mt = results()
-            check("33% of 63 bids" in mt and "£210" in mt and "Best price on these bids: £25" in mt, "price 25 on stream A's 63 bids at cost 15: 21 buyers, 210, which is the best: %r" % mt[:200])
+            check(s1.locator("#mo-price").count() == 0 and s1.locator("#mo-results .metric").count() == 0 and "Your price" not in s1.locator("#tab-mocha").inner_text() and "Buyers at" not in mt,
+                  "no price of one's own to try, and no figures for one: %r" % mt[:200])
+            check(mt.startswith("The four methods on these bids") and "Best price on these bids: £25, 21 buyers, profit £210." in mt, "the table of the four methods heads the results; brute force finds 25 on stream A's 63 bids at cost 15: %r" % mt[:200])
             rows = method_rows()
-            check(len(rows) == 3 and rows[0].split() == ["1.", "Every", "price", "tried", "£25", "21", "£210", "100%"] and rows[1].split() == ["2.", "One", "line", "£27", "15", "£180", "86%"]
-                  and rows[2].split() == ["3.", "Two", "lines,", "split", "at", "£33", "£25", "21", "£210", "100%"], "the three methods side by side: %r" % rows)
-            check(s1.locator("table.methods tr.me").inner_text().startswith("1. Every price"), "the method in view is marked in the table")
+            check(len(rows) == 4 and rows[0].split() == ["Brute", "force:", "every", "price", "tried", "£25", "21", "£210", "100%"] and rows[1].split() == ["Mid-point", "rule,", "choke", "price", "£46", "£31", "8", "£128", "61%"]
+                  and rows[2].split() == ["One", "regression", "£27", "15", "£180", "86%"] and rows[3].split() == ["Segmented", "regression,", "split", "at", "£33", "£25", "21", "£210", "100%"], "the four methods side by side: %r" % rows)
+            check(s1.locator("table.methods tr.me").inner_text().startswith("Brute force"), "the method in view is marked in the table")
             check(s1.locator("#mo-line").count() == 0 and s1.locator("#mo-results svg").count() == 2, "no tick box for the line; the demand and the profit charts")
             lg = s1.locator("#mo-results .legend").last.inner_text()
-            check("Profit at each whole-pound price" in lg and "expects" not in lg, "the profit chart: whole-pound prices, and no line's hill on the first view: %r" % lg)
+            check("Profit at each whole-pound price" in lg and "Brute force: the best price" in lg and "Mid-point rule" in lg and "One regression" in lg and "Segmented regression" in lg and "Your price" not in lg and "expects" not in lg,
+                  "the profit chart: whole-pound prices and the four methods' prices, nobody's own: %r" % lg)
+            check("Your price" not in s1.locator("#mo-results .legend").first.inner_text(), "the demand chart marks the best price only")
             s1.screenshot(path=os.path.join(OUT, "11_student_mocha.png"), full_page=True)
+            s1.click("#mo-results button[data-inner=mid]")
+            s1.get_by_text("The choke price.", exact=False).first.wait_for()
+            md = results()
+            check("1. The choke price. The price at which nobody buys any more, taken as the highest bid: £46." in md
+                  and "2. Its price. On a straight-line demand the best price is half-way between the choke price and the cost (£15). That is £30.50; in whole pounds, £31." in md
+                  and "3. The result. At £31, 8 buy and the profit is £128: 61% of the best." in md, "the mid-point rule in three steps: the choke price, its price, the result: %r" % md[-700:])
+            lg = s1.locator("#mo-results .legend").last.inner_text()
+            check(s1.locator("table.methods tr.me").inner_text().startswith("Mid-point rule") and s1.locator("#mo-results svg").count() == 1 and "The mid-point rule's price" in lg and "The best price" in lg and "choke price £46" in s1.locator("#mo-results svg").text_content(),
+                  "the rule's view is the demand with the choke price and the rule's price on it: %r" % lg)
+            s1.screenshot(path=os.path.join(OUT, "11a_student_mocha_midpoint.png"), full_page=True)
             s1.click("#mo-results button[data-inner=line]")
             s1.get_by_text("P = 39.68 − 0.679 Q", exact=False).first.wait_for()
             lt = results()
-            check("1. The line. The straight line closest to the demand: P = 39.68 − 0.679 Q." in lt and "2. Its price. MR = MC on the line is half-way between its choke price (£39.68) and the cost (£15). That is £27.34; in whole pounds, £27." in lt
-                  and "3. The result. At £27, 15 buy and the profit is £180: 86% of the best." in lt, "one line in three steps: the line, its price (MR = MC, the midpoint), the result: %r" % lt[-900:])
-            check(s1.locator("table.methods tr.me").inner_text().startswith("2. One line"), "the line's row is marked")
+            check("1. The regression line. The straight line closest to the demand: P = 39.68 − 0.679 Q." in lt and "2. Its price. MR = MC on the line is half-way between its choke price (£39.68) and the cost (£15). That is £27.34; in whole pounds, £27." in lt
+                  and "3. The result. At £27, 15 buy and the profit is £180: 86% of the best." in lt, "one regression in three steps: the line, its price (MR = MC, the mid-point with the line's choke price), the result: %r" % lt[-900:])
+            check(s1.locator("table.methods tr.me").inner_text().startswith("One regression"), "the regression's row is marked")
             lg = s1.locator("#mo-results .legend").last.inner_text()
-            check(s1.locator("#mo-results svg").count() == 1 and "The line: P = 39.68 − 0.679 Q" in lg and "The line's price" in lg and "The best price" in lg and "Your price" not in lg and "expects" not in lg, "the line's view is the demand with the line on it, and no second chart: %r" % lg)
+            check(s1.locator("#mo-results svg").count() == 1 and "The regression line: P = 39.68 − 0.679 Q" in lg and "The regression's price" in lg and "The best price" in lg and "Your price" not in lg and "expects" not in lg, "the line's view is the demand with the line on it, and no second chart: %r" % lg)
             s1.screenshot(path=os.path.join(OUT, "11b_student_mocha_one_line.png"), full_page=True)
             s1.click("#mo-results button[data-inner=two]")
             s1.wait_for_selector("#mo-split")
             tw = results()
             check(s1.locator("#mo-split").input_value() == "33" and s1.locator("#mo-split-auto").is_disabled(), "the split starts at the best-fitting one, 33")
             lg = s1.locator("#mo-results .legend").last.inner_text()
-            check(s1.locator("#mo-results svg").count() == 1 and "Line for £33 and above: P = 43.97 − 1.252 Q" in lg and "Line below £33: P = 35.02 − 0.568 Q" in lg and "The two lines' price" in lg and "expects" not in lg, "the two lines' view is the demand with the two lines on it, and no second chart: %r" % lg)
+            check(s1.locator("#mo-results svg").count() == 1 and "Line for £33 and above: P = 43.97 − 1.252 Q" in lg and "Line below £33: P = 35.02 − 0.568 Q" in lg and "The segmented regression's price" in lg and "expects" not in lg, "the two lines' view is the demand with the two lines on it, and no second chart: %r" % lg)
             check("1. The lines. For prices of £33 and above: P = 43.97 − 1.252 Q. For prices below £33: P = 35.02 − 0.568 Q." in tw, "two lines on stream A, step 1: %r" % tw[-900:])
             check("2. Their prices. MR = MC gives £29.49 on the first line (below the split, where that line stops, so its best price is £33) and £25.01 on the second. The second promises more profit (£176 against £158). So the price is £25.01; in whole pounds, £25." in tw
                   and "3. The result. At £25, 21 buy and the profit is £210: 100% of the best." in tw, "steps 2 and 3: each line's price, the one that promises more, the result: %r" % tw[-900:])
@@ -309,7 +321,7 @@ def main():
             check("So the price is £26.14; in whole pounds, £26." in tw and "84% of the best" in tw and not s1.locator("#mo-split-auto").is_disabled(), "moving the split to 40 moves the price to 26: %r" % tw[:500])
             s1.fill("#mo-split", "44"); s1.locator("#mo-split").dispatch_event("change")
             s1.get_by_text("Two lines cannot be fitted with the split at £44", exact=False).wait_for()
-            check("between £3 and £40" in results() and "no line can be fitted" in method_rows()[2], "a split that cannot be fitted says so and names the range")
+            check("between £3 and £40" in results() and "no line can be fitted" in method_rows()[3], "a split that cannot be fitted says so and names the range")
             s1.click("#mo-split-auto")
             s1.get_by_text("So the price is £25.01", exact=False).wait_for()
             check(s1.locator("#mo-split").input_value() == "33", "back to the best-fitting split")
@@ -318,8 +330,8 @@ def main():
             s1.get_by_text("So the price is £35.24", exact=False).wait_for()
             check(not s1.locator("#mo-cap").is_checked() and s1.locator("#mo-count").inner_text() == "69 bids counted", "the box unticked: all 69 bids counted: %r" % s1.locator("#mo-count").inner_text())
             rows = method_rows()
-            check("of 69 bids" in results() and rows[0].split()[-4:] == ["£35", "14", "£280", "100%"] and rows[1].split()[-4:] == ["£30", "17", "£255", "91%"] and rows[2].split()[-5:] == ["£32", "£35", "14", "£280", "100%"],
-                  "with the bids at 50 counted: 35, then the line's 30 at 91 per cent, then the two lines' 35: %r" % rows)
+            check(rows[0].split()[-4:] == ["£35", "14", "£280", "100%"] and "choke price £50" in rows[1] and rows[1].split()[-4:] == ["£33", "14", "£252", "90%"] and rows[2].split()[-4:] == ["£30", "17", "£255", "91%"] and rows[3].split()[-5:] == ["£32", "£35", "14", "£280", "100%"],
+                  "with the bids at 50 counted: 35, the rule's 33 from a choke price of 50, the regression's 30 at 91 per cent, the segmented regression's 35: %r" % rows)
             s1.select_option("#mo-data", "CM03AUT26C")
             s1.get_by_text("above the highest bid, so its best price is £50", exact=False).wait_for()
             tw = results()
@@ -329,59 +341,62 @@ def main():
             s1.select_option("#mo-data", "all")
             s1.get_by_text("So the price is £24.41", exact=False).wait_for()
             rows = method_rows()
-            check(s1.locator("#mo-cap-row").inner_text().strip().startswith("Leave out the 18 bids at £50") and "of 167 bids" in results() and rows[0].split()[-4:] == ["£25", "49", "£490", "100%"] and rows[1].split()[-4:] == ["£28", "35", "£455", "93%"]
-                  and "split at £31" in rows[2] and rows[2].split()[-4:] == ["£24", "49", "£441", "90%"], "all three streams without the 18 bids at 50: %r" % rows)
+            check(s1.locator("#mo-cap-row").inner_text().strip().startswith("Leave out the 18 bids at £50") and s1.locator("#mo-count").inner_text() == "167 of 185 bids counted" and rows[0].split()[-4:] == ["£25", "49", "£490", "100%"]
+                  and "choke price £49" in rows[1] and rows[1].split()[-4:] == ["£32", "21", "£357", "73%"] and rows[2].split()[-4:] == ["£28", "35", "£455", "93%"]
+                  and "split at £31" in rows[3] and rows[3].split()[-4:] == ["£24", "49", "£441", "90%"], "all three streams without the 18 bids at 50: %r" % rows)
             s1.screenshot(path=os.path.join(OUT, "11d_student_mocha_two_lines_all.png"), full_page=True)
             # the made-up demand that bends: one line cuts across the bend, two lines follow the demand
             s1.select_option("#mo-data", "bend")
             s1.get_by_text("So the price is £32.16", exact=False).wait_for()
             rows = method_rows()
             note = s1.locator("#mo-note").inner_text()
-            check(s1.locator("#mo-note").is_visible() and note == "Made up, to show what two lines are for; nobody's bids. A demand that bends: above about £40, each £1 off the price brings 1 more buyer; below it, 5 more.", "the made-up demand says what it is: %r" % note)
-            check(s1.locator("#mo-cap-row").is_hidden() and s1.locator("#mo-count").inner_text() == "" and s1.locator("#mo-split").input_value() == "44" and "of 240 buyers" in results(), "no cap and no count of bids for a made-up demand; 240 buyers; the split at 44")
-            check(rows[0].split()[-4:] == ["£32", "81", "£1,377", "100%"] and rows[1].split()[-4:] == ["£40", "48", "£1,200", "87%"] and "split at £44" in rows[2] and rows[2].split()[-4:] == ["£32", "81", "£1,377", "100%"], "one line gets 87 per cent of the best there, two lines all of it: %r" % rows)
+            check(s1.locator("#mo-note").is_visible() and note == "Made up, to show what a segmented regression is for; nobody's bids. A demand that bends: above about £40, each £1 off the price brings 1 more buyer; below it, 5 more.", "the made-up demand says what it is: %r" % note)
+            check(s1.locator("#mo-cap-row").is_hidden() and s1.locator("#mo-count").inner_text() == "" and s1.locator("#mo-split").input_value() == "44" and "(240 buyers)" in s1.locator("#mo-data").evaluate("e => e.selectedOptions[0].textContent"), "no cap and no count of bids for a made-up demand; 240 buyers; the split at 44")
+            check(rows[0].split()[-4:] == ["£32", "81", "£1,377", "100%"] and "choke price £79" in rows[1] and rows[1].split()[-4:] == ["£47", "34", "£1,088", "79%"] and rows[2].split()[-4:] == ["£40", "48", "£1,200", "87%"]
+                  and "split at £44" in rows[3] and rows[3].split()[-4:] == ["£32", "81", "£1,377", "100%"], "on the bend the rule gets 79 per cent of the best, one regression 87, the segmented regression all of it: %r" % rows)
             tw = results()
-            check("The three methods on this demand" in tw and "1. The lines. For prices of £44 and above: P = 79.50 − 0.959 Q. For prices below £44: P = 49.32 − 0.207 Q." in tw
+            check("The four methods on this demand" in tw and "1. The lines. For prices of £44 and above: P = 79.50 − 0.959 Q. For prices below £44: P = 49.32 − 0.207 Q." in tw
                   and "2. Their prices. MR = MC gives £47.25 on the first line and £32.16 on the second. The second promises more profit (£1,420 against £1,085). So the price is £32.16; in whole pounds, £32." in tw
                   and "3. The result. At £32, 81 buy and the profit is £1,377: 100% of the best." in tw, "the bend in three steps: %r" % tw[-900:])
             s1.screenshot(path=os.path.join(OUT, "11e_student_mocha_bend.png"), full_page=True)
             s1.fill("#mo-split", "36"); s1.locator("#mo-split").dispatch_event("change")
             s1.get_by_text("split at £36", exact=False).first.wait_for()
-            check(method_rows()[2].split()[-4:] == ["£32", "81", "£1,377", "100%"], "the split moved to 36: the same price")
+            check(method_rows()[3].split()[-4:] == ["£32", "81", "£1,377", "100%"], "the split moved to 36: the same price")
             s1.click("#mo-split-auto")
             s1.get_by_text("split at £44", exact=False).first.wait_for()
             s1.click("#mo-results button[data-inner=line]")
             s1.get_by_text("P = 64.14 − 0.300 Q", exact=False).first.wait_for()
-            check("That is £39.57; in whole pounds, £40." in results() and "3. The result. At £40, 48 buy and the profit is £1,200: 87% of the best." in results(), "the one line on the bend: 40")
+            check("That is £39.57; in whole pounds, £40." in results() and "3. The result. At £40, 48 buy and the profit is £1,200: 87% of the best." in results(), "the one regression on the bend: 40")
             s1.screenshot(path=os.path.join(OUT, "11f_student_mocha_bend_one_line.png"), full_page=True)
+            s1.click("#mo-results button[data-inner=mid]")
+            s1.get_by_text("taken as the most any buyer would pay: £79.", exact=False).wait_for()
+            check("That is £47." in results() and "3. The result. At £47, 34 buy and the profit is £1,088: 79% of the best." in results(), "the mid-point rule on the bend: 47, a whole price, said once: %r" % results()[-400:])
             s1.click("#mo-results button[data-inner=direct]")
             s1.get_by_text("Best price on this demand: £32", exact=False).wait_for()
             s1.screenshot(path=os.path.join(OUT, "11g_student_mocha_bend_every_price.png"), full_page=True)
             s1.click("#mo-results button[data-inner=two]")
             s1.reload()
             s1.wait_for_selector("#mo-results table.methods")
-            check(s1.locator("#mo-data").input_value() == "mine" and s1.locator("#mo-note").is_hidden() and s1.locator("#mo-count").inner_text() == "63 of 69 bids counted" and s1.locator("#mo-results .tabs.inner button.active").inner_text() == "1. Every price",
+            check(s1.locator("#mo-data").input_value() == "mine" and s1.locator("#mo-note").is_hidden() and s1.locator("#mo-count").inner_text() == "63 of 69 bids counted" and s1.locator("#mo-results .tabs.inner button.active").inner_text() == "Brute force",
                   "a new visit starts as the tab is built: the class's own bids, the first method")
-            s1.fill("#mo-price", "25"); s1.press("#mo-price", "Enter")
-            s1.get_by_text("Buyers at £25", exact=False).wait_for()
             # a number typed in a box and then, without Enter, a press on a view's button: the box's change redraws the
             # results at that press, and the button must still act (it used to take a second click)
-            s1.click("#mo-results button[data-inner=direct]")
-            s1.fill("#mo-price", "28")
+            s1.fill("#mo-cost", "10")
             s1.click("#mo-results button[data-inner=line]")
             s1.get_by_text("The straight line closest to the demand", exact=False).wait_for(timeout=5000)
-            check("Buyers at £28" in results() and s1.locator("#mo-results .tabs.inner button.active").inner_text() == "2. One line", "a price typed and a view pressed straight after: both take effect")
+            check("and the cost (£10). That is £24.84; in whole pounds, £25." in results() and s1.locator("#mo-results .tabs.inner button.active").inner_text() == "One regression", "a cost typed and a view pressed straight after: both take effect: %r" % results()[-400:])
+            s1.fill("#mo-cost", "15"); s1.locator("#mo-cost").dispatch_event("change")
+            s1.get_by_text("and the cost (£15). That is £27.34", exact=False).wait_for(timeout=5000)
             s1.click("#mo-results button[data-inner=two]")
             s1.fill("#mo-split", "25")
             s1.click("#mo-results button[data-inner=direct]")
             s1.get_by_text("With every bid known", exact=False).wait_for(timeout=5000)
-            check("split at £25" in method_rows()[2] and method_rows()[2].split()[-4:] == ["£29", "11", "£154", "73%"], "a split typed and another view pressed: the split is kept: %r" % method_rows()[2])
+            check("split at £25" in method_rows()[3] and method_rows()[3].split()[-4:] == ["£29", "11", "£154", "73%"], "a split typed and another view pressed: the split is kept: %r" % method_rows()[3])
             s1.click("#mo-results button[data-inner=two]")
             s1.fill("#mo-split", "27")
             s1.click("#mo-split-auto")
             s1.get_by_text("So the price is £25.01", exact=False).wait_for(timeout=5000)
             check(s1.locator("#mo-split").input_value() == "33" and s1.locator("#mo-split-auto").is_disabled(), "a split typed and 'Best-fitting split' pressed straight after: the best-fitting one")
-            s1.fill("#mo-price", "25"); s1.press("#mo-price", "Enter")
             s1.click("#mo-results button[data-inner=segments]")
             s1.get_by_text("Gain from a price per market: £18", exact=False).wait_for()
             check(s1.locator("#mo-fourth").count() == 0 and "Last year" not in s1.locator("#tab-mocha").inner_text() and "the 18 bids at £50 left out" in results(), "the streams view: no fourth market from last year, and the bids at 50 left out there too: %r" % results()[:200])
@@ -433,9 +448,8 @@ def main():
             ctx7, s5 = fresh()
             s5.goto(app_url + "/pricing.html?class=" + CLS + "&tab=mocha")
             s5.wait_for_selector("#mo-results")
-            s5.fill("#mo-price", "35"); s5.locator("#mo-price").dispatch_event("change")
-            s5.get_by_text("Buyers at £35", exact=False).wait_for()
-            check("Best price on these bids: £25" in s5.locator("#mo-results").inner_text() and "8" in s5.locator("#mo-results .metric .value").first.inner_text() and s5.locator("#group-form").count() == 1, "Mocha works without signing in")
+            s5.wait_for_selector("#mo-results table.methods")
+            check("Best price on these bids: £25" in s5.locator("#mo-results").inner_text() and s5.locator("table.methods tbody tr").count() == 4 and s5.locator("#group-form").count() == 1, "Mocha works without signing in")
             # Nothing of the Mocha tab is remembered between visits. What an older page stored there (last year's bids,
             # "ignore bids above 49", with or without the new box) is not brought back: left in force, "above 49" kept the
             # bids at 50 out whatever the box said, so the box seemed to do nothing (the user's report, 14 November 2026, twice).
@@ -444,7 +458,7 @@ def main():
                 s5.evaluate("([k, v]) => localStorage.setItem(k, JSON.stringify({tab: 'mocha', mocha: v}))", ["pricinglab:" + CLS + ":_", stored])
                 s5.reload()
                 s5.wait_for_selector("#mo-results table.methods")
-                check(not s5.locator("#tab-mocha").is_hidden() and s5.locator("#mo-data").input_value() == "mine" and s5.locator("#mo-results .tabs.inner button.active").inner_text() == "1. Every price" and s5.locator("#mo-cost").input_value() == "15"
+                check(not s5.locator("#tab-mocha").is_hidden() and s5.locator("#mo-data").input_value() == "mine" and s5.locator("#mo-results .tabs.inner button.active").inner_text() == "Brute force" and s5.locator("#mo-cost").input_value() == "15"
                       and s5.locator("#mo-count").inner_text() == "63 of 69 bids counted" and s5.locator("#mo-above").input_value() == "" and not s5.locator("#mo-above").is_visible() and s5.locator("#mo-cap").is_checked(),
                       "what %s remembered is not brought back, only the tab: %r" % (label, s5.locator("#mo-count").inner_text()))
                 before = s5.locator("table.methods tbody tr").first.inner_text()
