@@ -79,7 +79,25 @@ sold at, the profit). The instructor page sets the challenge up and moves it
 through its phases; the student pages poll `?action=challenge` every few
 seconds while the Challenge tab is open.
 
+Since version 7 (20 November 2026) the same script also keeps the seats game
+of the Competition Laboratory (`docs/competition.html`): tabs `contest` (one
+row per class: the phase, and whether the class plays one round or two) and
+`choices` (each team's seats and guess, per
+round; a changed choice is a new row and the last one counts). The game's
+numbers are `CONTEST_GAME` in the script. The pages ask `?action=contest`
+every few seconds; the script answers them from its cache (renewed by every
+write), so those calls do not open the spreadsheet. The instructor page
+(`docs/competition_instructor.html`) signs in with the same password.
+
+Whenever the script changes: paste the new `Pricing.local.gs` over the code
+in the Apps Script editor, check that its first line names the new version,
+then Deploy > Manage deployments > the pencil > Version: New version >
+Deploy. The address stays the same; both instructor pages show the version
+that answered in their footer.
+
 To test:
 
     node tests/check_pricing_backend.js      # the script in a node vm against fake sheets
     python3 tests/browser_pricing.py         # the pages in a browser against the script served by node
+    node tests/check_competition_backend.js  # the seats game's part of the script
+    python3 tests/browser_competition.py     # the Competition Laboratory's pages

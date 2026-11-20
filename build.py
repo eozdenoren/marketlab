@@ -4,6 +4,9 @@
     docs/calculator.html          the exam calculator: the class page in calculator mode (no record, nothing stored)
     docs/pricing.html             the Pricing Laboratory (students), on its own script ("pricing" in the config)
     docs/pricing_instructor.html  its instructor page
+    docs/competition.html             the Competition Laboratory (students and projector): the seats game, on the
+                                      pricing script ("pricing" in the config)
+    docs/competition_instructor.html  its instructor page
 The config is inlined as window.MARKETLAB_CONFIG (window.PRICINGLAB_CONFIG for the pricing pages), but only the keys
 each page needs: a class page gets its endpoint, its page token and the class list; an instructor page its endpoint
 and the students' address (app_url). The pricing pages read their endpoint and tokens from the "pricing" object of
@@ -24,6 +27,9 @@ PAGES = {   # output name: (shell, extra style sheets, scripts in order, config 
     "calculator.html": ("calculator.html", [], ("engine.js", "chart.js", "book.js", "questions.js", "app.js"), (), "", "MARKETLAB_CONFIG"),
     "pricing.html": ("pricing.html", ["pricing.css"], ("pricing_core.js", "mocha_data.js", "pricing.js"), ("endpoint", "token", "classes"), "pricing", "PRICINGLAB_CONFIG"),
     "pricing_instructor.html": ("pricing_instructor.html", ["instructor.css", "pricing.css"], ("pricing_core.js", "qr.js", "pricing_instructor.js"), ("endpoint", "app_url", "classes"), "pricing", "PRICINGLAB_CONFIG"),
+    # the Competition Laboratory: the seats game, kept by the pricing script (same endpoint, same tokens, same groups)
+    "competition.html": ("competition.html", ["pricing.css", "competition.css"], ("pricing_core.js", "competition_core.js", "qr.js", "competition.js"), ("endpoint", "token", "classes"), "pricing", "COMPETITIONLAB_CONFIG"),
+    "competition_instructor.html": ("competition_instructor.html", ["instructor.css", "pricing.css", "competition.css"], ("pricing_core.js", "competition_core.js", "qr.js", "competition_instructor.js"), ("endpoint", "app_url", "classes"), "pricing", "COMPETITIONLAB_CONFIG"),
 }
 FIXED = {"calculator.html": {"calculator": True}}
 SHARED = ("classes", "app_url")   # top-level keys that every section's pages may use

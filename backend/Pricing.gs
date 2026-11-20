@@ -1,4 +1,4 @@
-// ==== PRICING LAB SCRIPT, VERSION 5 (14 Nov 2026): teams choose the seats to sell ====
+// ==== PRICING LAB SCRIPT, VERSION 7 (20 Nov 2026): adds the seats contest (Competition Laboratory), one round or two ====
 // (The pricing instructor page shows this version number at the bottom once this code is the live deployment.)
 /* Pricing Laboratory: class record endpoint (Google Apps Script, bound to the Pricing Lab's own Google Sheet).
 
@@ -14,6 +14,8 @@
          "groups"    (class | group | pin | names | registered)      groups registered on the pricing page
          "challenge" (class | phase | settings | updated)            one row per class: the pricing challenge
          "flights"   (ts | class | group | n | fare | passengers | profit | gain)   the teams' flights
+         "contest"   (class | phase | updated | rounds)              the seats contest: one row per class
+         "choices"   (ts | class | group | round | seats | guess)    the teams' choices in the seats contest
 
    The challenge: each group is a consulting team pricing a new route. It is told the cost per passenger (mc),
    the seats, and the trial flights' fare p0 with the q0 passengers they carried on average (a single point,
@@ -39,6 +41,8 @@
         ?token=<admin>&action=groups[&class=]                -> groups registered on the pricing page
         ?token=<admin>&action=challenge&class=               -> settings, phase and every flight of the class (with
                                                                 its route), the preset sets, the class's groups
+        ?token=<page>&action=contest&class=[&group=&pin=]    -> {contest: the seats contest as the pages may see it}
+        ?token=<admin>&action=contest&class=                 -> the seats contest with every choice, the class's groups
    POST {token:<page>, action:"register", class, group, pin, names}        -> registers here (refused if taken)
         {token:<page>, action:"fly", class, group, pin, seats}             -> flies one flight selling that many seats
                                                                               (phase open); `fare` in place of `seats`
@@ -48,12 +52,19 @@
         {token:<admin>, action:"challenge_set", class, settings}           -> sets the settings (no flights yet)
         {token:<admin>, action:"challenge_phase", class, phase}            -> sets the phase
         {token:<admin>, action:"challenge_reset", class}                   -> deletes the class's flights, phase setup
-        {token:<admin>, action:"reset", class, group}                      -> clears a registration made here */
-var RECORDS = "records", GROUPS = "groups", CHALLENGE = "challenge", FLIGHTS = "flights";
+        {token:<admin>, action:"reset", class, group}                      -> clears a registration made here
+        {token:<page>, action:"choose", class, group, pin, seats, guess}   -> the group's choice for the round that is
+                                                                              open in the seats contest (the last counts)
+        {token:<admin>, action:"contest_phase", class, phase}              -> sets the seats contest's phase
+        {token:<admin>, action:"contest_rounds", class, rounds}            -> one round or two for the class
+        {token:<admin>, action:"contest_reset", class[, group]}            -> deletes the class's choices and puts the
+                                                                              phase back to setup; with a group, only
+                                                                              that group's choices */
+var RECORDS = "records", GROUPS = "groups", CHALLENGE = "challenge", FLIGHTS = "flights", CONTEST = "contest", CHOICES = "choices";
 var TOKEN = "PAGE-TOKEN";          // same value as "token" under "pricing" in the page's build config
 var ADMIN_TOKEN = "ADMIN-TOKEN";   // instructor page only
 var LOCK_AFTER = 10, LOCK_MINUTES = 15;
-var VERSION = "5 (14 Nov 2026)";   // sent with every reply; the same number as in the first line of this file
+var VERSION = "7 (20 Nov 2026)";   // sent with every reply; the same number as in the first line of this file
 var PHASES = ["setup", "open", "closed", "revealed", "round2"];
 var MAX_ROUTES = 6, DEFAULT_FLIGHTS = 6;
 var DEFAULT_ROUTE = { label: "London–Anchorage", mc: 80, seats: 500, p0: 480, q0: 400, b: 0.5 };
@@ -246,6 +257,102 @@ function classGroups(cls) {
   return out;
 }
 
+// ---- the seats contest (the Competition Laboratory page) ----------------------------------------------------
+// Two airlines fly one route, each with one plane, and each chooses how many seats to sell without knowing the
+// other's choice. Both sell at the fare at which the total sells: fare = choke - slope x (the two airlines' seats);
+// a passenger costs mc. Each group is an airline and plays a separate match against every other group of its class:
+// its score for a round is its profit averaged over those matches. The pages work the profits out from the
+// choices; the script only keeps the choices and says who may see them. Nothing here is hidden from the students:
+// these numbers are on the slides. With its seats a group sends its guess of a typical rival's seats, which does
+// not count. One round or two, as the instructor chooses for the class (CONTEST_ROUNDS until he chooses). Phases:
+// setup -> r1open -> r1closed -> r1shown (round 1's choices go to every page) -> r2open -> r2closed -> r2shown
+// (round 2's choices go out) -> theory (the guesses go out too, for the debrief); a class playing one round goes
+// from r1shown to theory. While its round is open a group may change its choice: the last one sent counts.
+var CONTEST_PHASES = ["setup", "r1open", "r1closed", "r1shown", "r2open", "r2closed", "r2shown", "theory"];
+var CONTEST_GAME = { choke: 210, slope: 0.5, mc: 30, seats: 180 };
+var CONTEST_ROUNDS = 1;
+function contestSheet() { return sheet(CONTEST, ["class", "phase", "updated", "rounds"]); }
+function choicesSheet() { return sheet(CHOICES, ["ts", "class", "group", "round", "seats", "guess"]); }
+function readContest(cls) {
+  var values = contestSheet().getDataRange().getValues();
+  for (var i = 1; i < values.length; i++) {
+    if (String(values[i][0]) !== cls) continue;
+    var phase = String(values[i][1] || "setup");
+    var rounds = Number(values[i][3]);
+    return { row: i + 1, phase: CONTEST_PHASES.indexOf(phase) >= 0 ? phase : "setup", rounds: rounds === 1 || rounds === 2 ? rounds : CONTEST_ROUNDS };
+  }
+  return null;
+}
+function contestPhase(cls) { var c = readContest(cls); return c ? c.phase : "setup"; }
+// Sets the phase, the number of rounds, or both; what is left out (null) stays as it is.
+function writeContest(cls, phase, rounds) {
+  var c = readContest(cls), sh = contestSheet();
+  var row = [cls, phase || (c ? c.phase : "setup"), new Date().toISOString(), rounds || (c ? c.rounds : CONTEST_ROUNDS)];
+  if (c) sh.getRange(c.row, 1, 1, 4).setValues([row]); else sh.appendRow(row);
+}
+function gameOf(rounds) { return { choke: CONTEST_GAME.choke, slope: CONTEST_GAME.slope, mc: CONTEST_GAME.mc, seats: CONTEST_GAME.seats, rounds: rounds }; }
+// The class's choices, one per group and round: the last one sent.
+function classChoices(cls) {
+  var values = choicesSheet().getDataRange().getValues(), last = {}, order = [];
+  for (var i = 1; i < values.length; i++) {
+    if (String(values[i][1]) !== cls) continue;
+    var key = String(values[i][2]) + "|" + Number(values[i][3]);
+    if (!last[key]) order.push(key);
+    last[key] = { ts: Number(values[i][0]), group: String(values[i][2]), round: Number(values[i][3]), seats: Number(values[i][4]), guess: Number(values[i][5]) };
+  }
+  return order.map(function (k) { return last[k]; });
+}
+function openRound(phase) { return phase === "r1open" ? 1 : phase === "r2open" ? 2 : 0; }
+function shownRounds(phase) {
+  var i = CONTEST_PHASES.indexOf(phase);
+  return i >= CONTEST_PHASES.indexOf("r2shown") ? [1, 2] : i >= CONTEST_PHASES.indexOf("r1shown") ? [1] : [];
+}
+// A whole number from 0 to top, or null.
+function wholeUpTo(v, top) {
+  if (v === undefined || v === null || v === "") return null;
+  var x = Number(v);
+  return isNaN(x) || x !== Math.round(x) || x < 0 || x > top ? null : x;
+}
+// The phase, the number of rounds and the choices of a class, kept in the script's cache for a few seconds: every page asks for them
+// every few seconds, and without the cache each of those calls would open the spreadsheet. mode undefined: the
+// cached copy if there is one (the pages' calls). "read": straight from the sheet, the cache untouched (the
+// instructor's calls). "write": for a call that has just written (a choice, a phase, a reset), under the script
+// lock: read afresh, renew the cache and mark that something was written. A page's call that had to read the sheet
+// keeps its copy in the cache only if nothing was written while it read; otherwise a page could be handed, for a
+// few seconds, a class without the choice its group has just sent.
+var CONTEST_CACHE_SECONDS = 5;
+function contestState(cls, mode) {
+  var cache = CacheService.getScriptCache(), key = "contest:" + cls, mark = "contest-written:" + cls;
+  if (!mode) { var hit = cache.get(key); if (hit) { try { return JSON.parse(hit); } catch (err) {} } }
+  var before = mode ? null : cache.get(mark);
+  var c = readContest(cls), st = { phase: c ? c.phase : "setup", rounds: c ? c.rounds : CONTEST_ROUNDS, choices: classChoices(cls) };
+  try {
+    if (mode === "write") { cache.put(mark, String(Date.now()) + ":" + Math.random(), 21600); cache.put(key, JSON.stringify(st), CONTEST_CACHE_SECONDS); }
+    else if (!mode && cache.get(mark) === before) cache.put(key, JSON.stringify(st), CONTEST_CACHE_SECONDS);
+  } catch (err) {}
+  return st;
+}
+// What the pages may know: the game's numbers with the number of rounds, the phase, every team's seats in the
+// rounds already shown (with the guesses once the phase is theory; a class playing one round has one round to
+// show), who has chosen in the round that is open or closed but not yet shown (names only), and, with a group
+// (its PIN checked by the caller), that group's own choices.
+function publicContest(cls, group, mode) {
+  var st = contestState(cls, mode), phase = st.phase, all = st.choices, out = { phase: phase, game: gameOf(st.rounds), rounds: {} };
+  shownRounds(phase).filter(function (r) { return r <= st.rounds; }).forEach(function (r) {
+    out.rounds[r] = all.filter(function (x) { return x.round === r; }).map(function (x) {
+      var o = { group: x.group, seats: x.seats };
+      if (phase === "theory") o.guess = x.guess;
+      return o;
+    });
+  });
+  var cur = openRound(phase) || (phase === "r1closed" ? 1 : phase === "r2closed" ? 2 : 0);
+  if (cur) { out.round = cur; out.chosen = all.filter(function (x) { return x.round === cur; }).map(function (x) { return x.group; }); }
+  if (group) out.mine = all.filter(function (x) { return x.group === group; }).map(function (x) { return { round: x.round, seats: x.seats, guess: x.guess, ts: x.ts }; });
+  return out;
+}
+// What the instructor sees: every choice, with its guess and its time.
+function adminContest(cls, mode) { var st = contestState(cls, mode || "read"); return { phase: st.phase, game: gameOf(st.rounds), choices: st.choices }; }
+
 function doGet(e) {
   var p = e.parameter || {};
   var status = adminStatus(p.token), admin = status === "yes";
@@ -264,6 +371,10 @@ function doGet(e) {
       var ccls = String(p["class"] || ""), c = readChallenge(ccls);
       return reply({ ok: true, challenge: c ? adminChallenge(ccls, c.phase, c.settings) : null, presets: PRESET_SETS, groups: classGroups(ccls) });
     }
+    if (p.action === "contest") {
+      var kcls = String(p["class"] || "");
+      return reply({ ok: true, contest: adminContest(kcls), groups: classGroups(kcls) });
+    }
     return reply({ ok: true, records: groupRecords(p["class"], undefined) });
   }
   if (p["class"] === undefined) return reply({ ok: false, error: "class required" });
@@ -271,6 +382,12 @@ function doGet(e) {
   if (p.action === "challenge") {
     var who = (p.group !== undefined && p.pin !== undefined && pinOk(cls, String(p.group), p.pin)) ? String(p.group) : undefined;
     return reply({ ok: true, challenge: publicChallenge(cls, who) });
+  }
+  if (p.action === "contest") {
+    var asked = p.group !== undefined && p.pin !== undefined, team = (asked && pinOk(cls, String(p.group), p.pin)) ? String(p.group) : undefined;
+    var answer = { ok: true, contest: publicContest(cls, team) };
+    if (asked) answer.known = !!team;        // false: the class record does not have this group number with this PIN
+    return reply(answer);
   }
   if (p.group === undefined) return reply({ ok: false, error: "group and class required" });
   var group = String(p.group), g = findGroup(cls, group);
@@ -288,7 +405,7 @@ function doPost(e) {
   if (!admin && data.token !== TOKEN) return reply({ ok: false, error: "bad token" });
   var cls = String(data["class"] || ""), group = String(data.group || "");
   var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  lock.waitLock(25000);      // a whole class may send its choices in the last seconds of a round
   try {
     if (data.action === "register" && !admin) {
       var pin = String(data.pin || "");
@@ -319,6 +436,35 @@ function doPost(e) {
       var gain = fl.profit - statusQuoProfit(r);
       flightsSheet().appendRow([String(Date.now() / 1000), cls, group, mine.length + 1, fl.fare, fl.passengers, fl.profit, gain]);
       return reply({ ok: true, flight: { n: mine.length + 1, fare: fl.fare, passengers: fl.passengers, profit: fl.profit, gain: gain }, challenge: publicChallenge(cls, group) });
+    }
+    if (data.action === "choose" && !admin) {
+      if (!pinOk(cls, group, data.pin)) return reply({ ok: false, error: "bad pin" });
+      var round = openRound(contestPhase(cls)), top = CONTEST_GAME.seats;
+      if (!round) return reply({ ok: false, error: "no round is open", contest: publicContest(cls, group, "read") });
+      var sold = wholeUpTo(data.seats, top), guessed = wholeUpTo(data.guess, top);
+      if (sold === null) return reply({ ok: false, error: "the seats to sell must be a whole number from 0 to " + top });
+      if (guessed === null) return reply({ ok: false, error: "the guess must be a whole number from 0 to " + top });
+      choicesSheet().appendRow([String(Date.now() / 1000), cls, group, round, sold, guessed]);
+      return reply({ ok: true, round: round, contest: publicContest(cls, group, "write") });
+    }
+    if (data.action === "contest_phase" && admin) {
+      var cph = String(data.phase || "");
+      if (!cls || CONTEST_PHASES.indexOf(cph) < 0) return reply({ ok: false, error: "class and a phase (" + CONTEST_PHASES.join(", ") + ") required" });
+      writeContest(cls, cph);
+      return reply({ ok: true, contest: adminContest(cls, "write") });
+    }
+    if (data.action === "contest_rounds" && admin) {
+      var nr = Number(data.rounds);
+      if (!cls || (nr !== 1 && nr !== 2)) return reply({ ok: false, error: "class and one or two rounds required" });
+      writeContest(cls, null, nr);
+      return reply({ ok: true, contest: adminContest(cls, "write") });
+    }
+    if (data.action === "contest_reset" && admin) {
+      if (!cls) return reply({ ok: false, error: "class required" });
+      var cs = choicesSheet(), cv = cs.getDataRange().getValues(), gone = 0;
+      for (var k = cv.length - 1; k >= 1; k--) if (String(cv[k][1]) === cls && (!group || String(cv[k][2]) === group)) { cs.deleteRow(k + 1); gone++; }
+      if (!group) writeContest(cls, "setup");
+      return reply({ ok: true, removed: gone, contest: adminContest(cls, "write") });
     }
     if (data.action === "reset" && admin) {
       var g = findGroupIn(groupsSheet().getDataRange().getValues(), cls, group, "pricing");

@@ -114,3 +114,52 @@ record is never touched while an assignment runs on it.
     python3 tests/browser_instructor.py /tmp/shots_instructor
     python3 tests/browser_classes.py
     python3 tests/browser_pricing.py /tmp/shots_pricing
+
+## The Competition Laboratory
+
+A third pair of pages in the same build, for the oligopoly session: two
+airlines on one route, competing in seats. `docs/competition.html?class=<code>`
+(students; `&projector=1` for the projector) and
+`docs/competition_instructor.html`. They use the Pricing Laboratory's script
+(version 7 or later), its Google Sheet, its tokens and its instructor
+password, and the same group numbers and PINs. Nothing on the pages or in
+their addresses names the model: the game is played before the lecture.
+
+* **The game.** Each group runs an airline; one other airline flies the same
+  route, and each has one 180-seat plane. Fare = 210 − 0.5 × (the two
+  airlines' seats), a passenger costs 30 (the numbers are `CONTEST_GAME` in
+  the script, the same as on the slides; they are told to the students, so
+  nothing here is hidden). A group sends the seats it will sell and its guess
+  of a typical rival's seats (the guess does not count). Its choice plays a
+  separate match against **every other group of its class**, and its score
+  for a round is its profit averaged over those matches. One round or two:
+  the instructor chooses for the class on the instructor page (one unless
+  he chooses two, and he can add the second round in the room); the highest
+  score, or the highest total over two rounds, wins.
+* **The instructor's steps** (each sets a phase in the script). One round:
+  open the round; close it; show the results; show the best replies. Two
+  rounds: open, close and show round 1; open, close and show round 2; show
+  the best replies. Closing a round keeps its choices hidden (so the results
+  can wait until after a break): they go to every page only when its results
+  are shown, and the guesses only with the best replies. While a round is
+  open a group may change its choice (the last one counts) and the pages
+  show who has chosen, never what.
+* **What the pages show.** Your matches (a signed-in group: each rival, the
+  fare, both profits), All matches (a row per team, a column per rival,
+  shaded by profit, with the average and the rank), Seats chosen (a dot per
+  team, a row per round), Leaderboard (a round, or both), and in the
+  debrief Best replies (each team's guess against its choice, with the line
+  of best replies) plus two benchmark lines on the dots and each team's best
+  reply to what the others chose. The projector page shows the link and a QR
+  code until round 1 closes.
+* **Files.** `src/competition_core.js` (the arithmetic, the tables and the
+  charts), `src/competition.js` (class page and projector),
+  `src/competition_instructor.js`, `src/competition.css`. There is no
+  calculator on the page: nothing takes a demand or a rival's seats and
+  returns a profit or a best reply.
+
+To test:
+
+    node tests/check_competition_core.js      # the arithmetic against numbers worked by hand
+    node tests/check_competition_backend.js   # the script's part, in a node vm against fake sheets
+    python3 tests/browser_competition.py      # a class of fifteen plays both rounds in a browser

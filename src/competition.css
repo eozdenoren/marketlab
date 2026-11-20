@@ -1,0 +1,48 @@
+/* Competition Laboratory: on top of style.css and pricing.css */
+.choose-form { display: grid; grid-template-columns: 1.3fr 1.7fr 1fr; gap: 10px; align-items: end; max-width: 780px; }
+.choose-form input { font-size: 1.3rem; }
+@media (max-width: 700px) { .choose-form { grid-template-columns: 1fr; max-width: none; } }
+details.panel.game .story { margin: 8px 0 6px; }
+details.panel.game ul { margin: 0 0 6px; padding-left: 20px; } details.panel.game li { margin: 3px 0; }
+details.panel.game h4 { margin: 10px 0 4px; font-size: 0.95rem; }
+.status-line { margin: 6px 0; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.chip { display: inline-block; min-width: 26px; text-align: center; padding: 1px 7px; border-radius: 10px; background: #e5f4e4; color: #1f6b2a; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.chip.wait { background: var(--panel); color: var(--muted); }
+/* the table of matches: a row per team, a column per rival, shaded from the lowest profit to the highest (one hue) */
+table.grid.matrix { font-size: 0.86rem; }
+table.grid.matrix th, table.grid.matrix td { padding: 4px 6px; white-space: nowrap; }
+table.grid.matrix th.against { text-align: center; font-weight: 400; white-space: normal; }
+table.grid.matrix th.rival { text-align: center; min-width: 44px; color: var(--text); }
+table.grid.matrix th.rival .sub { display: block; font-weight: 400; font-size: 0.82em; color: var(--muted); }
+table.grid.matrix th.team { background: #fff; color: var(--text); }
+table.grid.matrix td.self { background: var(--panel); }
+table.grid.matrix td.avg { font-weight: 600; }
+table.grid.matrix td.rank, table.grid.matrix th.rank { text-align: center; }
+table.grid.matrix td.heat.h0 { background: #f3f8fe; } table.grid.matrix td.heat.h1 { background: #e1edfc; }
+table.grid.matrix td.heat.h2 { background: #cde2fb; } table.grid.matrix td.heat.h3 { background: #b7d3f6; }
+table.grid.matrix td.heat.h4 { background: #9ec5f4; } table.grid.matrix td.heat.h5 { background: #86b6ef; }
+table.grid.matrix tr.me > * { border-top: 2px solid var(--primary); border-bottom: 2px solid var(--primary); }
+table.grid.matrix tr.me th.team, table.grid.matrix th.rival.me { color: var(--primary-dark); }
+table.grid.board td.total { font-weight: 600; }
+table.grid.board tfoot th { background: var(--panel); color: var(--text); }
+.chart .dot-label { font-size: 11px; font-weight: 600; fill: var(--text); } .chart .dot-label.small { font-size: 9px; }
+.chart.dots { max-width: 1100px; }
+.round-pick { display: flex; gap: 6px; align-items: center; margin: 0 0 10px; }
+.round-pick button { padding: 3px 12px; font-size: 0.9rem; border-radius: 14px; }
+.round-pick button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.join { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; margin: 10px 0; }
+.join .join-title { font-size: 1.15rem; font-weight: 600; margin-bottom: 6px; }
+.join .linkbox { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.25rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; word-break: break-all; }
+.join svg { display: block; border: 1px solid var(--line); }
+@media (max-width: 700px) { .join { grid-template-columns: 1fr; } }
+body.projector .wrap { max-width: 1500px; }
+body.projector { font-size: 17px; }
+body.projector table.grid.matrix { font-size: 1rem; }
+body.projector .status-line { font-size: 1.25rem; }
+body.projector .chip { font-size: 1.05rem; padding: 2px 10px; }
+body.projector details.panel.game { font-size: 1.1rem; }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.cheat { margin: 0 0 8px; }
+#result-views { flex-wrap: wrap; }
+#result-views button { white-space: nowrap; }

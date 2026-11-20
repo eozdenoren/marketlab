@@ -109,7 +109,7 @@ def main():
             check(ins.locator("#f-mc-0").is_visible() and ins.locator("#f-mc-0").input_value() == "80", "and unfold on a click")
             ins.locator("#settings details[data-route] summary").first.click()
             check("1. Open the challenge" in st and "3. Reveal the demand" in st and "round" not in st.lower(), "the steps are numbered, the reveal is the last, and nothing is called a round")
-            check("script version 5 (" in ins.locator("#footer-status").inner_text() and ins.locator("#old-script").count() == 0, "the footer shows the script's version: %r" % ins.locator("#footer-status").inner_text())
+            check("script version 7 (" in ins.locator("#footer-status").inner_text() and ins.locator("#old-script").count() == 0, "the footer shows the script's version: %r" % ins.locator("#footer-status").inner_text())
             ins.evaluate("() => { var P = window.PricingLabInstructor; P.state.version = ''; P.render(); }")   # as if an old deployment had answered
             check(ins.locator("#old-script").count() == 1 and ins.locator("#save-settings").is_disabled() and "unknown (an old deployment)" in ins.locator("#footer-status").inner_text(), "an old deployment is called out and settings cannot be saved through it")
             ins.evaluate("() => { var P = window.PricingLabInstructor; P.state.version = '4 (13 Nov 2026)'; P.render(); }")

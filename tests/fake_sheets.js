@@ -34,7 +34,7 @@ function load(path, env) {
     LockService: { getScriptLock: function () { return { waitLock: function () {}, releaseLock: function () {} }; } },
     ContentService: { MimeType: { JSON: "json" }, createTextOutput: function (s) { return { setMimeType: function () { return JSON.parse(s); } }; } },
     PropertiesService: { getScriptProperties: function () { return { getProperty: function (k) { return props[k] === undefined || props[k] === null ? null : props[k]; } }; } },
-    CacheService: { getScriptCache: function () { return { get: function (k) { return cache[k] || null; }, put: function (k, v) { cache[k] = v; } }; } },
+    CacheService: { getScriptCache: function () { return { get: function (k) { return cache[k] || null; }, put: function (k, v) { cache[k] = v; }, remove: function (k) { delete cache[k]; } }; } },
     Date: Date, JSON: JSON, String: String, Number: Number, Math: Math, Object: Object, Error: Error
   };
   vm.createContext(ctx); vm.runInContext(fs.readFileSync(path, "utf8"), ctx);

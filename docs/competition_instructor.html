@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Competition Laboratory: instructor view</title>
+<style>
+:root { --text: #1f1e1c; --muted: #52514e; --line: #e4e3df; --panel: #f6f5f3; --primary: #2a78d6; --primary-dark: #1f5fae;
+        --accent: #eb6834; --gain: #2a78d6; --loss: #e34948; --radius: 8px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Source Sans 3", "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+       color: var(--text); background: #fff; font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 18px 24px 60px; }
+h1 { font-size: 1.7rem; margin: 0 0 2px; }
+h2 { font-size: 1.1rem; margin: 18px 0 8px; }
+.caption, .small { color: var(--muted); font-size: 0.86rem; }
+.note { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 8px 0 12px; color: var(--muted); font-size: 0.92rem; }
+.info { background: #e7f1fb; color: #1f5fae; padding: 10px 14px; border-radius: var(--radius); margin: 10px 0; }
+.error { background: #fbebeb; color: #9b1c1c; padding: 10px 14px; border-radius: var(--radius); margin: 10px 0; }
+.success { background: #e5f4e4; color: #1f6b2a; padding: 8px 12px; border-radius: var(--radius); margin: 8px 0; font-size: 0.92rem; }
+.panel { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 10px 0; background: #fff; }
+.panel.shaded { background: var(--panel); }
+details.panel > summary { cursor: pointer; font-weight: 600; list-style: none; }
+details.panel > summary::before { content: "▸ "; color: var(--muted); font-size: 0.8em; }
+details[open].panel > summary::before { content: "▾ "; }
+details.panel > summary::-webkit-details-marker { display: none; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.cols-4-8 { display: grid; grid-template-columns: 4fr 8fr; gap: 24px; align-items: start; }
+@media (max-width: 900px) { .cols, .cols-4-8 { grid-template-columns: 1fr; } }
+label { display: block; font-size: 0.9rem; color: var(--text); margin: 8px 0 3px; }
+input[type=number], input[type=text], select, textarea { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); width: 100%; }
+input[type=number]:focus, input[type=text]:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); border-color: var(--primary); background: #fff; }
+textarea { min-height: 110px; resize: vertical; }
+.radio label { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; font-weight: 400; }
+.radio input { margin-top: 4px; }
+button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; color: var(--text); }
+button:hover { border-color: var(--primary); color: var(--primary); }
+button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+button.primary:hover { background: var(--primary-dark); color: #fff; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.small { padding: 3px 9px; font-size: 0.85rem; }
+a.button { display: inline-block; padding: 7px 14px; border-radius: 6px; background: var(--primary); color: #fff; text-decoration: none; font-weight: 600; }
+a.button:hover { background: var(--primary-dark); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 14px 0 12px; }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; margin-bottom: -1px; color: var(--muted); }
+.tabs button.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.tabs.inner { margin: 6px 0 8px; }
+table.grid { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+table.grid th, table.grid td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: middle; }
+table.grid th { background: var(--panel); font-weight: 600; color: var(--muted); }
+table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.grid input { padding: 4px 6px; background: #fff; }
+table.grid input[type=number] { text-align: right; }
+table.spec td:first-child input { min-width: 90px; }
+table.grid td.remove { width: 32px; text-align: center; }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 8px; }
+.metric .label { color: var(--muted); font-size: 0.86rem; }
+.metric .value { font-size: 1.9rem; font-weight: 400; line-height: 1.15; }
+.metric .delta { font-size: 0.86rem; display: inline-block; padding: 1px 8px; border-radius: 10px; margin-top: 3px; }
+.metric .delta.up { background: #e5f4e4; color: #1f6b2a; } .metric .delta.down { background: #fbebeb; color: #9b1c1c; }
+.metric .delta.up.inverse { background: #fbebeb; color: #9b1c1c; } .metric .delta.down.inverse { background: #e5f4e4; color: #1f6b2a; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .tick { font-size: 11px; fill: var(--muted); } .chart .axis { font-size: 12px; fill: var(--muted); }
+.chart .note-text { font-size: 13px; font-weight: 600; }
+table.grid td.marked { box-shadow: inset 0 0 0 2px #c8102e; border-radius: 3px; }
+.dwl-note { margin-top: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 6px; }
+.legend-item { border: none; background: none; padding: 2px 4px; font-size: 0.82rem; color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+.legend-item.off { color: #b5b4ae; text-decoration: line-through; }
+.legend-item:disabled { color: var(--text); opacity: 1; cursor: default; }
+.sw { display: inline-block; width: 18px; height: 10px; } .sw.line { height: 0; } .sw.dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid; background: #fff; }
+.bars { margin: 6px 0 10px; }
+.bar-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-size: 0.86rem; }
+.bar-label { width: 36%; text-align: right; color: var(--muted); }
+.bar-track { position: relative; flex: 1; height: 22px; background: var(--panel); }
+.bar-track::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid #b5b4ae; }
+.bar { position: absolute; top: 2px; bottom: 2px; } .bar.gain { background: var(--gain); } .bar.loss { background: var(--loss); }
+.bar-val { position: absolute; top: 2px; font-size: 0.8rem; color: var(--muted); white-space: nowrap; width: 44px; text-align: right; }
+.bar-val:not([style*='max']) { text-align: left; }
+.pin { display: grid; grid-template-columns: 3fr 3.5fr 1.6fr; gap: 10px; align-items: end; }
+@media (max-width: 900px) { .pin { grid-template-columns: 1fr; } }
+.group-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.group-form { display: grid; grid-template-columns: 1.6fr 6fr 1.3fr; gap: 10px; align-items: end; }
+.group-form.with-pin { grid-template-columns: 1.4fr 1.2fr 5fr 1.3fr; }
+@media (max-width: 900px) { .group-form { grid-template-columns: 1fr; } }
+.status { color: var(--muted); font-size: 0.86rem; margin-top: 8px; }
+.status.err { color: #9b1c1c; }
+.badge { display: inline-block; font-size: 0.78rem; padding: 1px 8px; border-radius: 10px; background: var(--panel); color: var(--muted); margin-left: 8px; }
+.labbook-wrap { overflow-x: auto; }
+table.grid.labbook td { white-space: nowrap; }
+table.grid.labbook th { white-space: normal; min-width: 120px; }
+table.grid.labbook th .remove-entry { float: right; margin-left: 8px; padding: 0 6px; line-height: 1.5; color: var(--muted); background: #fff; }
+table.grid.labbook th .remove-entry:hover { color: var(--loss); border-color: var(--loss); }
+table.grid.labbook td .delta { display: block; font-size: 11px; line-height: 1.2; color: var(--muted); }
+.question { margin: 18px 0 6px; } .question h3 { margin: 0 0 4px; font-size: 1rem; }
+footer { margin-top: 30px; color: var(--muted); font-size: 0.8rem; }
+[hidden] { display: none !important; }
+.qsection { margin: 20px 0 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.qsection h2 { margin: 4px 0 6px; font-size: 1.05rem; }
+details.prompt > summary { cursor: pointer; color: var(--primary); font-size: 0.9rem; list-style: none; }
+details.prompt > summary::before { content: "\25B8 "; font-size: 0.8em; }
+details[open].prompt > summary::before { content: "\25BE "; }
+details.prompt > summary::-webkit-details-marker { display: none; }
+details.prompt > p { margin: 6px 0 10px; color: var(--muted); font-size: 0.95rem; }
+
+/* Instructor page: on top of style.css */
+.signin { display: grid; grid-template-columns: 2fr 1.6fr 1fr; gap: 12px; align-items: end; max-width: 760px; }
+@media (max-width: 900px) { .signin { grid-template-columns: 1fr; } }
+.signin label.check { display: flex; gap: 8px; align-items: center; margin-bottom: 9px; }
+.signin label.check input { width: auto; }
+.class-bar { display: grid; grid-template-columns: 2fr 3fr auto; gap: 14px; align-items: end; }
+.class-bar .projector { text-align: center; } .class-bar .projector .caption { font-size: 0.78rem; margin-top: 4px; max-width: 260px; }
+@media (max-width: 900px) { .class-bar { grid-template-columns: 1fr; } }
+.class-bar .summary { color: var(--muted); font-size: 0.9rem; padding-bottom: 8px; }
+.wide { overflow-x: auto; }
+table.grid.sticky th:first-child, table.grid.sticky td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
+table.grid.sticky th:first-child { background: var(--panel); }
+table.grid td.tick { text-align: center; white-space: nowrap; }
+table.grid td.ok { color: #1f6b2a; } table.grid td.bad { color: #9b1c1c; } table.grid td.unk { color: var(--muted); }
+.links { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+@media (max-width: 900px) { .links { grid-template-columns: 1fr 1fr; } }
+a.button { display: inline-block; text-align: center; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--text); text-decoration: none; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.button:hover { border-color: var(--primary); color: var(--primary); }
+a.button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-size: 1rem; padding: 10px 16px; }
+a.button.primary:hover { background: var(--primary-dark); }
+.answer { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 8px 0; white-space: pre-wrap; }
+.answer .who { font-weight: 600; margin-bottom: 4px; }
+.setup-grid { display: grid; grid-template-columns: 3fr 1.2fr; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .setup-grid { grid-template-columns: 1fr; } }
+.linkbox { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; word-break: break-all; }
+.qr { display: block; width: 200px; height: 200px; border: 1px solid var(--line); }
+.form-row { display: grid; grid-template-columns: 3fr 1.2fr; gap: 12px; align-items: end; }
+.form-row.three { grid-template-columns: 2fr 2fr 1.3fr; }
+@media (max-width: 900px) { .form-row, .form-row.three { grid-template-columns: 1fr; } }
+hr.sep { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
+.qblock { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 10px 0; }
+.qblock h3 { margin: 0 0 6px; font-size: 1rem; }
+.section-title { font-weight: 600; margin: 10px 0 6px; }
+.err-text { color: #9b1c1c; }
+
+/* Pricing Laboratory: on top of style.css */
+.fare-form { display: grid; grid-template-columns: 2fr 1.2fr; gap: 10px; align-items: end; max-width: 420px; }
+.fare-form input { font-size: 1.3rem; }
+.phase { display: inline-block; font-size: 0.82rem; padding: 2px 10px; border-radius: 10px; background: var(--panel); color: var(--muted); margin-left: 8px; vertical-align: middle; }
+.phase.open { background: #e5f4e4; color: #1f6b2a; } .phase.closed { background: #fbebeb; color: #9b1c1c; } .phase.revealed, .phase.round2 { background: #e7f1fb; color: #1f5fae; }
+table.grid.board td.rank { width: 40px; text-align: center; color: var(--muted); }
+table.grid.board tr.me td { background: #e7f1fb; font-weight: 600; }
+table.grid.methods tr.me td { background: #e7f1fb; font-weight: 600; }
+body.projector .wrap { max-width: 1400px; }
+body.projector table.grid.board { font-size: 1.35rem; } body.projector table.grid.board th { font-size: 1rem; }
+body.projector h1 { font-size: 2rem; }
+.briefing { background: var(--panel); border-radius: var(--radius); padding: 12px 16px; margin: 10px 0; }
+.briefing .story { margin: 0 0 6px; }
+.briefing ul.facts { margin: 0; padding-left: 20px; } .briefing ul.facts li { margin: 3px 0; }
+details.how { margin-top: 10px; }
+details.how summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+details.how[open] summary { color: inherit; }
+details.how ul { margin: 6px 0 0; padding-left: 20px; } details.how li { margin: 3px 0; }
+details.how .radio, details.how .row { margin-top: 6px; }
+.num-note { font-variant-numeric: tabular-nums; }
+.cols-5-7 { display: grid; grid-template-columns: 5fr 7fr; gap: 24px; align-items: start; }
+@media (max-width: 900px) { .cols-5-7 { grid-template-columns: 1fr; } }
+.wide { overflow-x: auto; }
+@media (max-width: 640px) {
+  .wrap { padding: 12px 12px 50px; }
+  .metrics { grid-template-columns: 1fr 1fr; }
+  .metric .value { font-size: 1.5rem; }
+  .fare-form { grid-template-columns: 1fr; max-width: none; }
+  .tabs button { padding: 8px 8px; }
+  table.flights .opt { display: none; }
+  table.grid { font-size: 0.86rem; } table.grid th, table.grid td { padding: 4px 5px; }
+}
+.flights td.best { font-weight: 600; color: #1f6b2a; }
+.reveal-line { font-size: 1.05rem; margin: 6px 0; }
+/* the Mocha tab's six views: each label on one line and the six in one row from about 1,130 px of page width (a
+   second row of labels below that) */
+.tabs.inner { flex-wrap: wrap; }
+.tabs.inner button { white-space: nowrap; padding: 8px 7px; font-size: 0.9rem; }
+.legend-item { cursor: default; }
+/* several routes in one class: the routes side by side (projector, class view, instructor settings) */
+.routes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; margin: 8px 0; }
+.route-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: #fff; min-width: 0; }
+.route-card h3 { margin: 0 0 6px; font-size: 1.05rem; } .route-card h4 { margin: 10px 0 4px; font-size: 0.95rem; }
+.route-card .reveal-line { font-size: 0.98rem; }
+.route-card label { margin-top: 6px; }
+body.projector .route-card table.grid.board { font-size: 1.05rem; } body.projector .route-card table.grid.board th { font-size: 0.85rem; }
+body.projector table.grid.board.overall { font-size: 1.15rem; }
+.briefing table.grid.routes { background: #fff; margin: 4px 0; }
+.route-card table.grid.board th, .route-card table.grid.board td { white-space: nowrap; } .route-card table.grid.board td.num-note { white-space: normal; }
+
+/* Competition Laboratory: on top of style.css and pricing.css */
+.choose-form { display: grid; grid-template-columns: 1.3fr 1.7fr 1fr; gap: 10px; align-items: end; max-width: 780px; }
+.choose-form input { font-size: 1.3rem; }
+@media (max-width: 700px) { .choose-form { grid-template-columns: 1fr; max-width: none; } }
+details.panel.game .story { margin: 8px 0 6px; }
+details.panel.game ul { margin: 0 0 6px; padding-left: 20px; } details.panel.game li { margin: 3px 0; }
+details.panel.game h4 { margin: 10px 0 4px; font-size: 0.95rem; }
+.status-line { margin: 6px 0; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.chip { display: inline-block; min-width: 26px; text-align: center; padding: 1px 7px; border-radius: 10px; background: #e5f4e4; color: #1f6b2a; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.chip.wait { background: var(--panel); color: var(--muted); }
+/* the table of matches: a row per team, a column per rival, shaded from the lowest profit to the highest (one hue) */
+table.grid.matrix { font-size: 0.86rem; }
+table.grid.matrix th, table.grid.matrix td { padding: 4px 6px; white-space: nowrap; }
+table.grid.matrix th.against { text-align: center; font-weight: 400; white-space: normal; }
+table.grid.matrix th.rival { text-align: center; min-width: 44px; color: var(--text); }
+table.grid.matrix th.rival .sub { display: block; font-weight: 400; font-size: 0.82em; color: var(--muted); }
+table.grid.matrix th.team { background: #fff; color: var(--text); }
+table.grid.matrix td.self { background: var(--panel); }
+table.grid.matrix td.avg { font-weight: 600; }
+table.grid.matrix td.rank, table.grid.matrix th.rank { text-align: center; }
+table.grid.matrix td.heat.h0 { background: #f3f8fe; } table.grid.matrix td.heat.h1 { background: #e1edfc; }
+table.grid.matrix td.heat.h2 { background: #cde2fb; } table.grid.matrix td.heat.h3 { background: #b7d3f6; }
+table.grid.matrix td.heat.h4 { background: #9ec5f4; } table.grid.matrix td.heat.h5 { background: #86b6ef; }
+table.grid.matrix tr.me > * { border-top: 2px solid var(--primary); border-bottom: 2px solid var(--primary); }
+table.grid.matrix tr.me th.team, table.grid.matrix th.rival.me { color: var(--primary-dark); }
+table.grid.board td.total { font-weight: 600; }
+table.grid.board tfoot th { background: var(--panel); color: var(--text); }
+.chart .dot-label { font-size: 11px; font-weight: 600; fill: var(--text); } .chart .dot-label.small { font-size: 9px; }
+.chart.dots { max-width: 1100px; }
+.round-pick { display: flex; gap: 6px; align-items: center; margin: 0 0 10px; }
+.round-pick button { padding: 3px 12px; font-size: 0.9rem; border-radius: 14px; }
+.round-pick button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.join { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; margin: 10px 0; }
+.join .join-title { font-size: 1.15rem; font-weight: 600; margin-bottom: 6px; }
+.join .linkbox { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.25rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; word-break: break-all; }
+.join svg { display: block; border: 1px solid var(--line); }
+@media (max-width: 700px) { .join { grid-template-columns: 1fr; } }
+body.projector .wrap { max-width: 1500px; }
+body.projector { font-size: 17px; }
+body.projector table.grid.matrix { font-size: 1rem; }
+body.projector .status-line { font-size: 1.25rem; }
+body.projector .chip { font-size: 1.05rem; padding: 2px 10px; }
+body.projector details.panel.game { font-size: 1.1rem; }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.cheat { margin: 0 0 8px; }
+#result-views { flex-wrap: wrap; }
+#result-views button { white-space: nowrap; }
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row between">
+    <div><h1>Competition Laboratory: instructor view</h1><p class="caption" id="subtitle">The seats game, straight from the class record.</p></div>
+    <div id="topbar" class="row"></div>
+  </div>
+  <div id="signin"></div>
+  <div id="main" hidden>
+    <div id="class-bar" class="panel shaded"></div>
+    <nav class="tabs" id="views">
+      <button type="button" data-view="run" class="active">The game</button>
+      <button type="button" data-view="setup">Links and QR</button>
+    </nav>
+    <section id="view-run"></section>
+    <section id="view-setup" hidden></section>
+  </div>
+  <footer><span id="footer-status"></span></footer>
+</div>
+<script>window.COMPETITIONLAB_CONFIG = {"endpoint": "https://script.google.com/macros/s/AKfycbwK_KNABFuJpX-aNw_ZdMltYGmqVbpWCIbfP1cgCoclLdBcGxSmJ4BGhd_bJ0bYmFbz3w/exec", "app_url": "https://eozdenoren.github.io/marketlab", "classes": ["CM03AUT26A", "CM03AUT26B", "CM03AUT26C", "LIVE-TEST"]};</script>
+<script>
+/* Pricing Laboratory: the arithmetic and the SVG chart, shared by the class page (pricing.js) and the instructor
+   page (pricing_instructor.js). Plain script, no dependencies.
+
+   The challenge: a route with cost mc per passenger, `seats` seats, the trial flight (q0 seats sold at a fare of
+   p0) and a hidden linear demand Q = a - b P through that point (a = q0 + b p0). A team chooses how many seats to
+   sell; the fare is then the highest at which that many people buy, (a - seats) / b. The same arithmetic as the
+   script's (backend/Pricing.gs): the fare to the penny, the profit to the pound.
+   Mocha: a list of bids (each the most one student would pay); at price p the buyers are the bids >= p. */
+var PricingCore = (function () {
+  "use strict";
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function fmt(x, d, signed) {
+    if (x == null || (typeof x === "number" && isNaN(x))) return "–";
+    if (d === undefined) d = 0;
+    if (Math.abs(x) < 5e-10) x = 0;
+    var s = Math.abs(x).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+    return (x < 0 ? "-" : (signed ? "+" : "")) + s;
+  }
+  function money(x, d, signed) { return x == null || isNaN(x) ? "–" : (x < 0 ? "-£" : (signed ? "+£" : "£")) + fmt(Math.abs(x), d); }
+  function round(x, d) { var m = Math.pow(10, d || 0); return Math.round(x * m) / m; }
+
+  // ---- the challenge ---------------------------------------------------------------------------------------
+  // demand d = {a, b, mc, seats}: Q = a - b P, so q seats sell at the fare (a - q) / b
+  function intercept(s) { return s.q0 + s.b * s.p0; }
+  function chokePrice(d) { return d.a / d.b; }
+  function fareFor(d, q) { return (d.a - q) / d.b; }
+  function profitSelling(d, q) { return Math.round((fareFor(d, q) - d.mc) * q); }
+  function statusQuoProfit(s) { return (s.p0 - s.mc) * s.q0; }                      // what the trial flight made
+  // The most seats that can be sold: the plane's, or everyone who would fly for nothing.
+  function maxSeats(d) { return Math.max(1, Math.min(d.seats, Math.floor(d.a))); }
+  // The best number of seats: MR = MC gives (a - b mc) / 2; with fewer seats than that, a full plane. Whole seats,
+  // so every count is tried.
+  function bestSeats(d) {
+    var top = maxSeats(d), best = null;
+    for (var q = 1; q <= top; q++) { var pr = profitSelling(d, q); if (!best || pr > best.profit) best = { seats: q, profit: pr }; }
+    best.fare = fareFor(d, best.seats); best.capped = (d.a - d.b * d.mc) / 2 > d.seats;
+    return best;
+  }
+  function fullPlane(d) { var q = maxSeats(d); return { seats: q, fare: fareFor(d, q), profit: profitSelling(d, q) }; }
+  // A fare as text: whole pounds, or to the penny when it is not whole.
+  function fareText(x) { return money(x, Math.abs(x - Math.round(x)) < 0.005 ? 0 : 2); }
+  // A number with up to two decimals and no trailing zeros (the slope of the inverse demand: 2, 2.5, 3.33).
+  function plain(x) { return Math.abs(x - Math.round(x)) < 0.005 ? fmt(x) : (Math.abs(x * 10 - Math.round(x * 10)) < 0.05 ? fmt(x, 1) : fmt(x, 2)); }
+  // The demand as the slides write it: fare = choke - slope x Q.
+  function inverseText(d) { return fmt(Math.round(chokePrice(d))) + " − " + plain(1 / d.b) + " × Q"; }
+  // The profit chart: profit per flight against the seats sold, in a window centred on the best number of seats and
+  // ending at the full plane (when the best is a full plane, the last 60% of the seats). The trial flight is a
+  // hollow dot and a dashed line, the best a green dot, and the flights given are dots ({seats, profit, title,
+  // name}); flights left of the window are listed under the chart instead of stretching it.
+  function profitChartHtml(d, old, flights, opts) {
+    opts = opts || {};
+    var best = bestSeats(d), top = maxSeats(d), x0 = Math.max(0, best.seats < top ? 2 * best.seats - top : Math.round(0.4 * top));
+    if (old && old.seats < x0) x0 = Math.max(0, old.seats - 10);
+    var pts = [], lo = Infinity, hi = -Infinity;
+    for (var q = Math.max(1, x0); q <= top; q++) { var pr = profitSelling(d, q); pts.push([q, pr]); lo = Math.min(lo, pr); hi = Math.max(hi, pr); }
+    var r = Math.max(1, hi - lo), pad = Math.max(1, Math.round(0.03 * (top - x0))), markers = [], off = [];
+    if (old) markers.push({ x: old.seats, y: old.profit, color: COLORS.grey, hollow: true, name: "The trial flight", title: "The trial flight: " + fmt(old.seats) + " seats, profit " + money(old.profit) });
+    markers.push({ x: best.seats, y: best.profit, color: COLORS.green, r: 8, name: "Best: " + fmt(best.seats) + " seats", label: fmt(best.seats) + " seats", title: "Best: " + fmt(best.seats) + " seats at " + fareText(best.fare) + ", profit " + money(best.profit) });
+    (flights || []).forEach(function (f) {
+      if (f.seats < x0) { off.push(f); return; }
+      markers.push({ x: f.seats, y: f.profit, color: COLORS.red, r: opts.r, name: f.name || "Flights", title: f.title || "" });
+    });
+    var html = chart({ title: "Profit against the seats sold", h: opts.h, x: { min: x0, max: top + pad, label: "Seats sold" }, y: { min: lo - 0.08 * r, max: hi + 0.08 * r, label: "Profit per flight (£)" },
+                       lines: [{ pts: pts, color: COLORS.blue, width: 2.5, name: "Profit at each number of seats" }],
+                       hlines: old ? [{ y: old.profit, label: "the trial flight's profit", color: COLORS.grey }] : [],
+                       vlines: top >= d.seats ? [{ x: top, label: "plane full", color: COLORS.orange, left: true }] : [], markers: markers });
+    if (off.length) html += '<p class="caption">Off the chart: ' + off.map(function (f) { return (f.title || fmt(f.seats) + " seats") + " (profit " + money(f.profit) + ")"; }).join("; ") + '.</p>';
+    return html;
+  }
+  // The demand line with the trial flight and the best point on it.
+  function demandChartHtml(t, d, h) {
+    var choke = chokePrice(d), best = bestSeats(d);
+    return chart({ title: "The demand", h: h, x: { max: Math.max(d.a, t.seats) * 1.05, label: "Seats sold" }, y: { max: choke * 1.05, label: "Fare (£)" },
+                   lines: [{ pts: [[0, choke], [d.a, 0]], color: COLORS.red, width: 2.5, name: "Demand: fare = " + inverseText(d) }],
+                   hlines: [{ y: t.mc, label: "cost per passenger", color: COLORS.grey }], vlines: [{ x: t.seats, label: "plane full", color: COLORS.orange }],
+                   markers: [{ x: t.q0, y: t.p0, color: COLORS.grey, hollow: true, name: "The trial flight", label: fmt(t.q0) + " at " + fareText(t.p0) },
+                             { x: best.seats, y: best.fare, color: COLORS.green, name: "Best", label: fmt(best.seats) + " at " + fareText(best.fare) }] });
+  }
+  // The line through the trial flight and one test flight: the group's own estimate of the demand.
+  function lineThrough(p1, q1, p2, q2) {
+    if (Math.abs(p2 - p1) < 1e-9) return null;
+    var b = (q1 - q2) / (p2 - p1);
+    return b > 0 ? { a: q1 + b * p1, b: b } : null;
+  }
+
+  // ---- Mocha -----------------------------------------------------------------------------------------------
+  function buyersAt(bids, p) { var n = 0; for (var i = 0; i < bids.length; i++) if (bids[i] >= p - 1e-9) n++; return n; }
+  function profitAtPrice(bids, p, mc) { return (p - mc) * buyersAt(bids, p); }
+  // The bids that count: opts.dropZero leaves out bids of nothing, opts.above bids over an amount, and opts.cap the
+  // bids at the most the auction accepted (a bid of the maximum says "at any price", not what the student would pay).
+  function clean(bids, opts) {
+    opts = opts || {};
+    return bids.filter(function (v) { return !(opts.dropZero && v <= 0) && !(opts.above != null && !isNaN(opts.above) && v > opts.above) && !(opts.cap != null && !isNaN(opts.cap) && v >= opts.cap - 1e-9); });
+  }
+  // The demand schedule: at each whole price from 0 to the highest bid, how many would buy.
+  function schedule(bids) {
+    var top = bids.length ? Math.ceil(Math.max.apply(null, bids)) : 0, out = [];
+    for (var p = 0; p <= top; p++) out.push([p, buyersAt(bids, p)]);
+    return out;
+  }
+  // The best price is always one of the bids (raising the price to the next bid loses nobody).
+  function bestPrice(bids, mc) {
+    var best = null, seen = {};
+    bids.forEach(function (v) {
+      if (seen[v]) return; seen[v] = true;
+      var pr = profitAtPrice(bids, v, mc);
+      if (!best || pr > best.profit + 1e-9 || (Math.abs(pr - best.profit) < 1e-9 && v < best.price)) best = { price: v, buyers: buyersAt(bids, v), profit: pr };
+    });
+    return best || { price: null, buyers: 0, profit: 0 };
+  }
+  // The straight line fitted to points [[price, buyers], ...] of a schedule, price on quantity (as the spreadsheet
+  // does with SLOPE and INTERCEPT over the Price and Demand columns): P = a - b Q, with the squared error it leaves
+  // (in pounds squared). null when the points do not give a falling line.
+  function fitPoints(pts) {
+    var n = pts.length;
+    if (n < 2) return null;
+    var sx = 0, sy = 0, sxx = 0, sxy = 0;
+    pts.forEach(function (qp) { sx += qp[1]; sy += qp[0]; sxx += qp[1] * qp[1]; sxy += qp[1] * qp[0]; });
+    var den = n * sxx - sx * sx;
+    if (Math.abs(den) < 1e-9) return null;
+    var slope = (n * sxy - sx * sy) / den, inter = (sy - slope * sx) / n, sse = 0;
+    if (!(slope < 0)) return null;
+    pts.forEach(function (qp) { var e = qp[0] - (inter + slope * qp[1]); sse += e * e; });
+    return { a: inter, b: -slope, sse: sse, n: n };
+  }
+  function fitLine(bids) { return fitPoints(schedule(bids)); }
+  // MR = MC on the fitted line: Q = (a - mc) / (2b), P = (a + mc) / 2, the midpoint of the line's choke price and
+  // the cost, and what the line expects to earn there. The bids are in whole pounds, so the price charged is that
+  // price to the nearest pound (`rounded`): to the penny, a price of 30.21 would lose everyone who bid 30. `buyers`
+  // and `profit` are what the rounded price earns on the actual bids.
+  function linePricing(line, bids, mc) {
+    if (!line) return null;
+    var p = (line.a + mc) / 2, q = (line.a - mc) / (2 * line.b), r = Math.round(p);
+    return { price: p, rounded: r, lineQ: q, expected: (p - mc) * q, buyers: buyersAt(bids, r), profit: profitAtPrice(bids, r, mc) };
+  }
+  // The mid-point rule: on a straight-line demand the best price is half-way between the choke price (the price at
+  // which nobody buys any more) and the cost. The rule fits nothing: the choke price is taken as the highest bid
+  // that counts. `rounded`, `buyers` and `profit` as in linePricing. null when there are no bids.
+  function midpointPricing(bids, mc) {
+    if (!bids.length) return null;
+    var choke = Math.max.apply(null, bids), p = (choke + mc) / 2, r = Math.round(p);
+    return { choke: choke, price: p, rounded: r, buyers: buyersAt(bids, r), profit: profitAtPrice(bids, r, mc) };
+  }
+  // Two lines: the schedule split at a price. The high segment is the prices of `split` and above, the low segment
+  // the prices below it; each gets its own line. A segment needs three prices and a falling line.
+  var SEGMENT_MIN = 3;
+  function splitFit(pts, split) {
+    var hi = pts.filter(function (qp) { return qp[0] >= split - 1e-9; }), lo = pts.filter(function (qp) { return qp[0] < split - 1e-9; });
+    if (hi.length < SEGMENT_MIN || lo.length < SEGMENT_MIN) return null;
+    var fh = fitPoints(hi), fl = fitPoints(lo);
+    return fh && fl ? { split: split, high: fh, low: fl, sse: fh.sse + fl.sse } : null;
+  }
+  // The split (a whole price) whose two lines leave the smallest squared error; null when no split can be fitted.
+  function bestSplit(bids) {
+    var pts = schedule(bids), best = null;
+    for (var t = 1; t < pts.length; t++) { var f = splitFit(pts, t); if (f && (!best || f.sse < best.sse - 1e-9)) best = f; }
+    return best ? best.split : null;
+  }
+  // Pricing on the two lines. On each line MR = MC gives the midpoint of its choke price and the cost. That price
+  // counts only if it lies among the prices the line was fitted to (the split to the highest bid for the high
+  // line, below the split for the low line); otherwise the segment's best price is the nearest end of that range.
+  // Of the two prices, the lines choose the one they expect to earn more. `split` null: the best-fitting split.
+  // Returns the two segments ({a, b, mid, where: "inside" | "below" | "above", price, q, expected}), the price
+  // chosen, that price to the nearest pound (`rounded`, the price charged: see linePricing) and what the rounded
+  // price earns on the actual bids; null when the split cannot be fitted.
+  function twoLines(bids, mc, split) {
+    var auto = bestSplit(bids), pts = schedule(bids), top = pts.length ? pts[pts.length - 1][0] : 0;
+    if (split == null || isNaN(split)) split = auto;
+    if (split == null) return null;
+    var f = splitFit(pts, split);
+    if (!f) return null;
+    function seg(line, isHigh) {
+      var mid = (line.a + mc) / 2, where = mid < split - 1e-9 ? (isHigh ? "below" : "inside") : (isHigh ? (mid > top + 1e-9 ? "above" : "inside") : "above");
+      var price = where === "inside" ? mid : (isHigh && where === "above" ? top : split), q = Math.max(0, (line.a - price) / line.b);
+      return { a: line.a, b: line.b, mid: mid, where: where, price: price, q: q, expected: (price - mc) * q };
+    }
+    var high = seg(f.high, true), low = seg(f.low, false), pick = low.expected > high.expected + 1e-9 ? "low" : "high", chosen = pick === "high" ? high : low;
+    var rounded = Math.round(chosen.price);
+    return { split: split, auto: auto, top: top, sse: f.sse, high: high, low: low, pick: pick, price: chosen.price, rounded: rounded, lineQ: chosen.q, expected: chosen.expected,
+             buyers: buyersAt(bids, rounded), profit: profitAtPrice(bids, rounded, mc) };
+  }
+  // The splits that can be fitted, as [lowest, highest] whole prices, or null.
+  function splitRange(bids) {
+    var pts = schedule(bids), lo = null, hi = null;
+    for (var t = 1; t < pts.length; t++) if (splitFit(pts, t)) { if (lo == null) lo = t; hi = t; }
+    return lo == null ? null : [lo, hi];
+  }
+  // A made-up demand that bends, to show what two lines are for (nobody's bids): 240 buyers, nobody above 80. Above
+  // about 40 each pound off the price brings 1 more buyer; below about 40 it brings 5 more; the bend between is
+  // rounded, so the demand is one smooth curve and not two groups of buyers:
+  //     Q(P) = (80 - P) + 4 x 3 x ln(1 + e^((40 - P) / 3)),  to the nearest buyer at each whole pound.
+  // One line cuts across the bend; two lines, one each side of it, follow the demand almost exactly (squared error
+  // 3,841 against 24). At a cost of 15: best price 32 (81 buyers, 1,377); one line 40 (87% of that); two lines 32,
+  // and any split from 32 to 56 gives 99% or more. Chosen after two examples that did not serve (14 November
+  // 2026): two groups of buyers ("not the point", the user) and an exponential demand, where one line is already
+  // good unless the demand has a long thin tail, and where the two lines then hug the axis and depend on the split.
+  var BEND = { top: 80, at: 40, above: 1, below: 5, round: 3 };
+  function bendBids() {
+    var B = BEND, bids = [];
+    var q = function (p) { return p >= B.top ? 0 : Math.round(B.above * (B.top - p) + (B.below - B.above) * B.round * Math.log(1 + Math.exp((B.at - p) / B.round))); };
+    for (var p = 0; p < B.top; p++) for (var k = q(p) - q(p + 1); k > 0; k--) bids.push(p);
+    return bids;
+  }
+  // One price for every set against a price per set.
+  function segmentation(sets, mc) {
+    var all = [], separate = [], total = 0;
+    sets.forEach(function (s) { all = all.concat(s.bids); var b = bestPrice(s.bids, mc); separate.push({ name: s.name, price: b.price, buyers: b.buyers, profit: b.profit }); total += b.profit; });
+    var uni = bestPrice(all, mc);
+    var uniform = { price: uni.price, profit: uni.profit, per: sets.map(function (s) { return { name: s.name, buyers: buyersAt(s.bids, uni.price), profit: profitAtPrice(s.bids, uni.price, mc) }; }) };
+    return { uniform: uniform, separate: separate, total: total, gain: total - uni.profit, gainPct: uni.profit > 0 ? (total - uni.profit) / uni.profit : null };
+  }
+  function histogram(bids, width) {
+    width = width || 5;
+    var top = bids.length ? Math.max.apply(null, bids) : 0, bins = [];
+    for (var lo = 0; lo <= top; lo += width) {
+      var hi = lo + width, n = bids.filter(function (v) { return v >= lo && (v < hi || (hi > top && v <= hi)); }).length;
+      bins.push({ lo: lo, hi: hi, n: n });
+    }
+    return bins;
+  }
+  function median(bids) { if (!bids.length) return null; var s = bids.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+
+  // ---- the chart ------------------------------------------------------------------------------------------------
+  // spec: {w, h, x: {min, max, label}, y: {min, max, label}, lines: [{pts, color, width, dash, name}],
+  //        bars: [{x0, x1, y, color, name}], markers: [{x, y, color, hollow, label, name}], hlines: [{y, label, color}],
+  //        vlines: [{x, label, color}], legend: true}
+  function niceStep(span, target) {
+    var raw = span / target, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+    return (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
+  }
+  function ticks(lo, hi, target) {
+    var step = niceStep(hi - lo || 1, target || 6), out = [];
+    for (var v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+    return out;
+  }
+  function rgba(hex, a) { var h = hex.replace("#", ""); return "rgba(" + parseInt(h.substr(0, 2), 16) + "," + parseInt(h.substr(2, 2), 16) + "," + parseInt(h.substr(4, 2), 16) + "," + a + ")"; }
+  function dashAttr(d) { return d === "dash" ? ' stroke-dasharray="8,5"' : d === "dot" ? ' stroke-dasharray="2,4"' : d === "dashdot" ? ' stroke-dasharray="10,4,2,4"' : ""; }
+  var COLORS = { blue: "#2a78d6", red: "#e34948", green: "#1baf7a", orange: "#eb6834", purple: "#7b4fb3", grey: "#8a8984", text: "#52514e", grid: "#ececea", black: "#0b0b0b" };
+  function chart(spec) {
+    var W = spec.w || 760, H = spec.h || 400, ml = 62, mr = 16, mt = 16, mb = 46, pw = W - ml - mr, ph = H - mt - mb;
+    var xmin = spec.x.min || 0, xmax = spec.x.max, ymin = spec.y.min || 0, ymax = spec.y.max;
+    if (!(xmax > xmin)) xmax = xmin + 1;
+    if (!(ymax > ymin)) ymax = ymin + 1;
+    var X = function (x) { return ml + (x - xmin) / (xmax - xmin) * pw; }, Y = function (y) { return H - mb - (y - ymin) / (ymax - ymin) * ph; };
+    var body = [], legend = [];
+    ticks(xmin, xmax, 7).forEach(function (t) {
+      body.push('<line x1="' + X(t) + '" x2="' + X(t) + '" y1="' + mt + '" y2="' + (H - mb) + '" stroke="' + COLORS.grid + '"/>');
+      body.push('<text x="' + X(t) + '" y="' + (H - mb + 16) + '" text-anchor="middle" class="tick">' + fmt(t, 0) + '</text>');
+    });
+    ticks(ymin, ymax, 6).forEach(function (t) {
+      body.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(t) + '" y2="' + Y(t) + '" stroke="' + (Math.abs(t) < 1e-9 ? COLORS.text : COLORS.grid) + '"/>');
+      body.push('<text x="' + (ml - 6) + '" y="' + (Y(t) + 4) + '" text-anchor="end" class="tick">' + fmt(t, 0) + '</text>');
+    });
+    body.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + (H - mb) + '" y2="' + (H - mb) + '" stroke="' + COLORS.text + '" stroke-width="1.2"/>');
+    body.push('<line x1="' + ml + '" x2="' + ml + '" y1="' + mt + '" y2="' + (H - mb) + '" stroke="' + COLORS.text + '" stroke-width="1.2"/>');
+    body.push('<text x="' + (ml + pw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" class="axis">' + esc(spec.x.label || "") + '</text>');
+    body.push('<text transform="translate(14,' + (mt + ph / 2) + ') rotate(-90)" text-anchor="middle" class="axis">' + esc(spec.y.label || "") + '</text>');
+    var cid = "clip" + Math.random().toString(16).slice(2, 8);
+    body.push('<clipPath id="' + cid + '"><rect x="' + ml + '" y="' + mt + '" width="' + pw + '" height="' + ph + '"/></clipPath><g clip-path="url(#' + cid + ')">');
+    (spec.bars || []).forEach(function (b, i) {
+      var x0 = X(b.x0), x1 = X(b.x1), y1 = Y(b.y), y0 = Y(Math.max(ymin, 0));
+      body.push('<rect x="' + (x0 + 1) + '" y="' + Math.min(y0, y1) + '" width="' + Math.max(0, x1 - x0 - 2) + '" height="' + Math.abs(y0 - y1) + '" fill="' + rgba(b.color || COLORS.blue, 0.55) + '"><title>' + esc(b.title || "") + '</title></rect>');
+      if (b.name && !legend.some(function (l) { return l.name === b.name; })) legend.push({ name: b.name, color: b.color || COLORS.blue, kind: "area" });
+    });
+    (spec.lines || []).forEach(function (l) {
+      if (!l.pts || l.pts.length < 2) return;
+      var d = l.pts.map(function (xy) { return X(xy[0]).toFixed(2) + "," + Y(xy[1]).toFixed(2); }).join(" ");
+      body.push('<polyline points="' + d + '" fill="none" stroke="' + l.color + '" stroke-width="' + (l.width || 2) + '"' + dashAttr(l.dash) + ' stroke-linejoin="round"/>');
+      if (l.name) legend.push({ name: l.name, color: l.color, kind: "line", dash: l.dash });
+    });
+    body.push("</g>");
+    (spec.hlines || []).forEach(function (l) {
+      if (l.y < ymin || l.y > ymax) return;
+      body.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(l.y) + '" y2="' + Y(l.y) + '" stroke="' + (l.color || COLORS.text) + '" stroke-width="1.3"' + dashAttr("dashdot") + '/>');
+      if (l.label) body.push('<text x="' + (W - mr - 4) + '" y="' + (Y(l.y) - 5) + '" text-anchor="end" class="tick">' + esc(l.label) + '</text>');
+    });
+    (spec.vlines || []).forEach(function (l) {
+      if (l.x < xmin || l.x > xmax) return;
+      body.push('<line x1="' + X(l.x) + '" x2="' + X(l.x) + '" y1="' + mt + '" y2="' + (H - mb) + '" stroke="' + (l.color || COLORS.text) + '" stroke-width="1.3"' + dashAttr("dashdot") + '/>');
+      if (l.label) body.push('<text x="' + (X(l.x) + (l.left ? -4 : 4)) + '" y="' + (mt + 12) + '"' + (l.left ? ' text-anchor="end"' : "") + ' class="tick">' + esc(l.label) + '</text>');
+    });
+    (spec.markers || []).forEach(function (m) {
+      if (m.x < xmin || m.x > xmax || m.y < ymin || m.y > ymax) return;
+      var r = m.r || 5.5;
+      body.push('<circle cx="' + X(m.x) + '" cy="' + Y(m.y) + '" r="' + r + '" fill="' + (m.hollow ? "white" : m.color) + '" stroke="' + (m.hollow ? m.color : "white") + '" stroke-width="2"><title>' + esc(m.title || m.name || "") + '</title></circle>');
+      if (m.label) body.push('<text x="' + (X(m.x) + 8) + '" y="' + (Y(m.y) - 8) + '" class="note-text" paint-order="stroke" stroke="white" stroke-width="4" fill="' + COLORS.text + '">' + esc(m.label) + '</text>');
+      if (m.name && !legend.some(function (l) { return l.name === m.name; })) legend.push({ name: m.name, color: m.color, kind: "marker", hollow: m.hollow });
+    });
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img" aria-label="' + esc(spec.title || "chart") + '">' + body.join("") + '</svg>';
+    var lg = spec.legend === false ? "" : '<div class="legend">' + legend.map(function (it) {
+      var sw = it.kind === "area" ? '<span class="sw area" style="background:' + rgba(it.color, 0.55) + '"></span>'
+             : it.kind === "line" ? '<span class="sw line" style="border-top:2.5px ' + (it.dash ? "dashed" : "solid") + ' ' + it.color + '"></span>'
+             : '<span class="sw dot" style="border-color:' + it.color + (it.hollow ? "" : ";background:" + it.color) + '"></span>';
+      return '<span class="legend-item">' + sw + esc(it.name) + '</span>';
+    }).join("") + '</div>';
+    return svg + lg;
+  }
+
+  return { esc: esc, fmt: fmt, money: money, round: round, COLORS: COLORS,
+           intercept: intercept, chokePrice: chokePrice, fareFor: fareFor, profitSelling: profitSelling, statusQuoProfit: statusQuoProfit, maxSeats: maxSeats,
+           bestSeats: bestSeats, fullPlane: fullPlane, fareText: fareText, plain: plain, inverseText: inverseText,
+           profitChartHtml: profitChartHtml, demandChartHtml: demandChartHtml, lineThrough: lineThrough,
+           buyersAt: buyersAt, profitAtPrice: profitAtPrice, clean: clean, schedule: schedule, bestPrice: bestPrice, fitPoints: fitPoints, fitLine: fitLine, linePricing: linePricing, midpointPricing: midpointPricing,
+           bestSplit: bestSplit, twoLines: twoLines, splitRange: splitRange, BEND: BEND, bendBids: bendBids,
+           segmentation: segmentation, histogram: histogram, median: median, chart: chart };
+})();
+if (typeof module !== "undefined" && module.exports) module.exports = PricingCore;
+
+</script>
+<script>
+/* Competition Laboratory: the arithmetic of the seats game, and the tables and charts made from the teams' choices,
+   shared by the class page (competition.js) and the instructor page (competition_instructor.js). Depends on
+   PricingCore (pricing_core.js) for the number formats and the line chart.
+
+   The game g = {choke, slope, mc, seats}: two airlines fly one route and sell q1 and q2 seats. Both sell at the
+   fare at which the total sells, choke - slope x (q1 + q2) (never below zero), and a passenger costs mc; `seats`
+   is the size of each airline's plane. A team's choice plays a separate match against every other team's choice
+   in its class, and the team's score for a round is its profit averaged over those matches. */
+var CompetitionCore = (function () {
+  "use strict";
+  var P = typeof PricingCore !== "undefined" ? PricingCore : require("./pricing_core.js");
+  var esc = P.esc, fmt = P.fmt, money = P.money;
+
+  // ---- the game -------------------------------------------------------------------------------------------------
+  function fare(g, q1, q2) { return Math.max(0, g.choke - g.slope * (q1 + q2)); }
+  function profit(g, q, rival) { return (fare(g, q, rival) - g.mc) * q; }
+  // The seats that earn the most against a rival selling `rival` seats (the profit is a hill in one's own seats).
+  // Against several rivals the average profit is the profit against their average seats, the fare being a straight
+  // line in the rival's seats, so the best reply to a class is the best reply to its average.
+  function bestReply(g, rival) { return Math.max(0, Math.min(g.seats, (g.choke - g.mc - g.slope * rival) / (2 * g.slope))); }
+  // Each airline's seats when each is a best reply to the other; and half of what one airline alone would sell,
+  // which is what the two would sell if they shared the largest joint profit.
+  function mutual(g) { return (g.choke - g.mc) / (3 * g.slope); }
+  function shared(g) { return (g.choke - g.mc) / (4 * g.slope); }
+  function replyText(g, what) { return P.plain((g.choke - g.mc) / (2 * g.slope)) + " − 0.5 × " + what; }
+  function groupNumber(name) { var m = /(\d+)\s*$/.exec(String(name || "")); return m ? Number(m[1]) : 0; }
+  function shortName(name) { var m = /(\d+)\s*$/.exec(String(name || "")); return m ? m[1] : String(name || ""); }
+  function byNumber(x, y) { return groupNumber(x.group) - groupNumber(y.group) || String(x.group).localeCompare(String(y.group)); }
+
+  // ---- the phases (the script's names) --------------------------------------------------------------------------
+  // A class plays one round or two (game.rounds, the instructor's choice): with one, the round has no number.
+  var PHASES = [["setup", "Not open yet"], ["r1open", "Round 1 is open"], ["r1closed", "Round 1 is closed"], ["r1shown", "Round 1 results"], ["r2open", "Round 2 is open"],
+                ["r2closed", "Round 2 is closed"], ["r2shown", "Round 2 results"], ["theory", "Debrief"]];
+  var ONE_ROUND = { r1open: "Open", r1closed: "Closed", r1shown: "Results" };
+  function phaseLabel(p, rounds) {
+    if (rounds === 1 && ONE_ROUND[p]) return ONE_ROUND[p];
+    for (var i = 0; i < PHASES.length; i++) if (PHASES[i][0] === p) return PHASES[i][1];
+    return String(p || "");
+  }
+  function phaseClass(p) { return /open$/.test(p) ? "open" : /closed$/.test(p) ? "closed" : p === "setup" ? "" : "revealed"; }
+  function openRound(p) { return p === "r1open" ? 1 : p === "r2open" ? 2 : 0; }
+  function closedRound(p) { return p === "r1closed" ? 1 : p === "r2closed" ? 2 : 0; }      // closed, its results not yet shown
+
+  // ---- a round: every team against every other team --------------------------------------------------------------
+  // choices: [{group, seats, guess}] -> {n, mean, teams (in order of seats), ranked (best average first)}; a team:
+  // {group, seats, guess, against: [null for itself | {group, seats, fare, profit, theirs}] in the order of `teams`,
+  //  average (its profit over its matches), others (the other teams' average seats), reply (the best reply to
+  //  them), rank}. A team alone in its class has no match: its average is null.
+  function roundResults(g, choices) {
+    var teams = (choices || []).filter(function (c) { return c && c.seats != null && !isNaN(Number(c.seats)); })
+      .map(function (c) { return { group: String(c.group), seats: Number(c.seats), guess: c.guess == null || isNaN(Number(c.guess)) ? null : Number(c.guess) }; });
+    teams.sort(function (x, y) { return x.seats - y.seats || byNumber(x, y); });
+    var n = teams.length, total = teams.reduce(function (s, t) { return s + t.seats; }, 0);
+    teams.forEach(function (t, i) {
+      var sum = 0;
+      t.against = teams.map(function (r, j) {
+        if (j === i) return null;
+        var a = { group: r.group, seats: r.seats, fare: fare(g, t.seats, r.seats), profit: profit(g, t.seats, r.seats), theirs: profit(g, r.seats, t.seats) };
+        sum += a.profit;
+        return a;
+      });
+      t.average = n > 1 ? sum / (n - 1) : null;
+      t.others = n > 1 ? (total - t.seats) / (n - 1) : null;
+      t.reply = n > 1 ? bestReply(g, t.others) : null;
+    });
+    var ranked = teams.slice().sort(function (x, y) { return (y.average || 0) - (x.average || 0) || byNumber(x, y); });
+    ranked.forEach(function (t, i) { t.rank = i > 0 && Math.abs((t.average || 0) - (ranked[i - 1].average || 0)) < 1e-9 ? ranked[i - 1].rank : i + 1; });
+    return { n: n, mean: n ? total / n : null, teams: teams, ranked: ranked };
+  }
+  function teamOf(res, group) { if (!res) return null; for (var i = 0; i < res.teams.length; i++) if (res.teams[i].group === group) return res.teams[i]; return null; }
+  // Several rounds: rounds = {1: choices, 2: choices} -> {keys, results: {k: roundResults}, rows: [{group, r: {k: team},
+  // total (its averages summed over the rounds it played), played, rank}] best total first}.
+  function totals(g, rounds) {
+    var keys = Object.keys(rounds || {}).map(Number).sort(function (x, y) { return x - y; }), results = {}, by = {};
+    keys.forEach(function (k) {
+      var res = roundResults(g, rounds[k]); results[k] = res;
+      res.teams.forEach(function (t) {
+        var row = by[t.group] || (by[t.group] = { group: t.group, r: {}, total: 0, played: 0 });
+        row.r[k] = t;
+        if (t.average != null) { row.total += t.average; row.played++; }
+      });
+    });
+    var rows = Object.keys(by).map(function (k) { return by[k]; }).sort(function (x, y) { return y.total - x.total || byNumber(x, y); });
+    rows.forEach(function (r, i) { r.rank = i > 0 && Math.abs(r.total - rows[i - 1].total) < 1e-9 ? rows[i - 1].rank : i + 1; });
+    return { keys: keys, results: results, rows: rows };
+  }
+
+  // ---- the table of matches: a row per team, a column per rival --------------------------------------------------
+  // The cells are shaded from the lowest profit in the table (palest) to the highest: one hue, six steps.
+  var HEAT = 6;
+  function matrixHtml(g, res, opts) {
+    opts = opts || {};
+    if (!res || res.n < 2) return '<p class="caption">A table needs at least two teams.</p>';
+    var lo = Infinity, hi = -Infinity;
+    res.teams.forEach(function (t) { t.against.forEach(function (a) { if (a) { lo = Math.min(lo, a.profit); hi = Math.max(hi, a.profit); } }); });
+    var span = Math.max(1e-9, hi - lo);
+    var h = '<div class="wide"><table class="grid matrix"><thead><tr><th rowspan="2">Team</th><th rowspan="2" class="num">Seats</th>' +
+            '<th colspan="' + res.n + '" class="against">Profit (£) against each rival: its group number, and under it the seats it chose</th>' +
+            '<th rowspan="2" class="num">Average</th><th rowspan="2" class="rank">Rank</th></tr><tr>' +
+            res.teams.map(function (t) { return '<th class="num rival' + (t.group === opts.me ? " me" : "") + '">' + esc(shortName(t.group)) + '<span class="sub">' + fmt(t.seats) + '</span></th>'; }).join("") + '</tr></thead><tbody>';
+    res.teams.forEach(function (t) {
+      h += '<tr' + (t.group === opts.me ? ' class="me"' : "") + '><th class="team">' + esc(t.group) + '</th><td class="num">' + fmt(t.seats) + '</td>' +
+           t.against.map(function (a) {
+             if (!a) return '<td class="self"></td>';
+             var k = Math.min(HEAT - 1, Math.floor(HEAT * (a.profit - lo) / span));
+             return '<td class="num heat h' + k + '" title="' + esc(t.group + " (" + fmt(t.seats) + " seats) against " + a.group + " (" + fmt(a.seats) + " seats): fare " + P.fareText(a.fare) + ", profit " + money(Math.round(a.profit))) + '">' + fmt(Math.round(a.profit)) + '</td>';
+           }).join("") +
+           '<td class="num avg">' + fmt(Math.round(t.average)) + '</td><td class="rank">' + t.rank + '</td></tr>';
+    });
+    return h + '</tbody></table></div><p class="caption">Each row is a team, in order of the seats it chose. Along its row: its profit in the match against each rival. The darker the cell, the higher the profit.</p>';
+  }
+  // One team's matches, a row per rival.
+  function matchesHtml(g, res, me) {
+    var t = teamOf(res, me);
+    if (!t) return "";
+    return '<div class="wide"><table class="grid board"><thead><tr><th>Rival</th><th class="num">Its seats</th><th class="num">Fare</th><th class="num">Your profit</th><th class="num">Its profit</th></tr></thead><tbody>' +
+      t.against.filter(Boolean).map(function (a) { return '<tr><td>' + esc(a.group) + '</td><td class="num">' + fmt(a.seats) + '</td><td class="num">' + P.fareText(a.fare) + '</td><td class="num">' + money(Math.round(a.profit)) + '</td><td class="num">' + money(Math.round(a.theirs)) + '</td></tr>'; }).join("") +
+      '</tbody><tfoot><tr><th colspan="3">Average over your ' + (res.n - 1) + ' matches</th><th class="num">' + money(Math.round(t.average)) + '</th><th></th></tr></tfoot></table></div>';
+  }
+
+  // ---- the leaderboard -------------------------------------------------------------------------------------------
+  // which: a round's number (that round, best average first; with opts.theory also what the others sold on average
+  // and the best reply to it), or "both" (the rounds side by side, best total first).
+  function boardHtml(g, T, which, opts) {
+    opts = opts || {};
+    var me = function (grp) { return grp === opts.me ? ' class="me"' : ""; };
+    if (which !== "both") {
+      var res = T.results[which];
+      if (!res || !res.n) return '<p class="caption">No team chose in this round.</p>';
+      return '<div class="wide"><table class="grid board"><thead><tr><th class="rank">#</th><th>Team</th><th class="num">Seats</th><th class="num">Average profit</th>' +
+        (opts.theory ? '<th class="num">The other teams\' average seats</th><th class="num">Best reply to them</th>' : "") + '</tr></thead><tbody>' +
+        res.ranked.map(function (t) {
+          return '<tr' + me(t.group) + '><td class="rank">' + t.rank + '</td><td>' + esc(t.group) + '</td><td class="num">' + fmt(t.seats) + '</td><td class="num">' + (t.average == null ? "–" : money(Math.round(t.average))) + '</td>' +
+            (opts.theory ? '<td class="num">' + (t.others == null ? "–" : fmt(t.others, 1)) + '</td><td class="num">' + (t.reply == null ? "–" : fmt(t.reply)) + '</td>' : "") + '</tr>';
+        }).join("") + '</tbody></table></div>' +
+        (opts.theory ? '<p class="caption">Best reply: the seats that would have earned the team the most against what the others chose, ' + esc(replyText(g, "the others' average")) + ', to the nearest seat.</p>' : "");
+    }
+    var cell = function (t) { return t ? '<td class="num">' + fmt(t.seats) + '</td><td class="num">' + (t.average == null ? "–" : money(Math.round(t.average))) + '</td>' : '<td class="num">–</td><td class="num">–</td>'; };
+    return '<div class="wide"><table class="grid board"><thead><tr><th class="rank">#</th><th>Team</th>' +
+      T.keys.map(function (k) { return '<th class="num">Round ' + k + ': seats</th><th class="num">average profit</th>'; }).join("") + '<th class="num">Total</th></tr></thead><tbody>' +
+      T.rows.map(function (r) { return '<tr' + me(r.group) + '><td class="rank">' + r.rank + '</td><td>' + esc(r.group) + '</td>' + T.keys.map(function (k) { return cell(r.r[k]); }).join("") + '<td class="num total">' + money(Math.round(r.total)) + '</td></tr>'; }).join("") +
+      '</tbody></table></div>';
+  }
+
+  // ---- the seats chosen: a dot per team, a row per round ---------------------------------------------------------
+  // sets: [{name, color, res}]; opts.me marks one team; opts.marks = [{x, label}] draws lines across the rows.
+  // Dots at the same seats (or too close to sit side by side) stack upwards. The number in a dot is its group.
+  function tickStep(top) { var c = [5, 10, 20, 30, 50, 100, 150, 200, 300, 500, 1000]; for (var i = 0; i < c.length; i++) if (top / c[i] <= 9) return c[i]; return top; }
+  function dotsHtml(g, sets, opts) {
+    opts = opts || {};
+    var W = 760, ml = 96, mr = 18, pw = W - ml - mr, R = 12, gap = 2, top = g.seats, pad = top * 0.035, marks = opts.marks || [];
+    var X = function (q) { return ml + (q + pad) / (top + 2 * pad) * pw; }, sep = (2 * R + gap) * (top + 2 * pad) / pw;
+    var mt = marks.length ? 30 : 8, y = mt, body = [], bands = [];
+    sets.forEach(function (s) {
+      var levels = [], dots = [];
+      (s.res ? s.res.teams : []).forEach(function (t) {         // already in order of seats
+        var lv = 0;
+        while (levels[lv] != null && t.seats - levels[lv] < sep) lv++;
+        levels[lv] = t.seats; dots.push({ t: t, lv: lv });
+      });
+      var hgt = Math.max(2, levels.length) * (2 * R + gap) + 12;
+      bands.push({ s: s, dots: dots, top: y, base: y + hgt });
+      y += hgt + 16;
+    });
+    var axisY = y - 2, H = axisY + 40, step = tickStep(top);
+    for (var v = 0; v <= top + 1e-9; v += step) {
+      body.push('<line x1="' + X(v) + '" x2="' + X(v) + '" y1="' + mt + '" y2="' + axisY + '" stroke="' + P.COLORS.grid + '"/>');
+      body.push('<text x="' + X(v) + '" y="' + (axisY + 16) + '" text-anchor="middle" class="tick">' + fmt(v) + '</text>');
+    }
+    body.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + axisY + '" y2="' + axisY + '" stroke="' + P.COLORS.text + '" stroke-width="1.2"/>');
+    body.push('<text x="' + (ml + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" class="axis">Seats chosen</text>');
+    marks.forEach(function (m, i) {
+      body.push('<line x1="' + X(m.x) + '" x2="' + X(m.x) + '" y1="' + (mt - 4) + '" y2="' + axisY + '" stroke="' + P.COLORS.text + '" stroke-width="1.3" stroke-dasharray="10,4,2,4"/>');
+      body.push('<text x="' + (X(m.x) + (i % 2 ? 5 : -5)) + '" y="' + (mt - 10) + '" text-anchor="' + (i % 2 ? "start" : "end") + '" class="tick">' + esc(m.label) + '</text>');
+    });
+    bands.forEach(function (b) {
+      var s = b.s, res = s.res;
+      body.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + b.base + '" y2="' + b.base + '" stroke="' + P.COLORS.grid + '" stroke-width="1.2"/>');
+      body.push('<text x="8" y="' + (b.base - 20) + '" class="note-text" fill="' + P.COLORS.text + '">' + esc(s.name) + '</text>');
+      if (res && res.n) {
+        body.push('<text x="8" y="' + (b.base - 5) + '" class="tick">average ' + fmt(res.mean, 1) + '</text>');
+        var mx = X(res.mean);
+        body.push('<path d="M' + (mx - 6) + ' ' + (b.base + 9) + ' L' + (mx + 6) + ' ' + (b.base + 9) + ' L' + mx + ' ' + (b.base + 1) + ' Z" fill="' + P.COLORS.text + '"><title>' + esc(s.name + ": the teams' average, " + fmt(res.mean, 1) + " seats") + '</title></path>');
+      } else body.push('<text x="8" y="' + (b.base - 5) + '" class="tick">no choices</text>');
+      b.dots.forEach(function (d) {
+        var t = d.t, mine = t.group === opts.me, cx = X(t.seats), cy = b.base - R - 3 - d.lv * (2 * R + gap), label = shortName(t.group);
+        body.push('<g class="dot"><title>' + esc(t.group + ": " + fmt(t.seats) + " seats" + (t.average != null ? ", average profit " + money(Math.round(t.average)) : "")) + '</title>' +
+                  '<circle cx="' + cx + '" cy="' + cy + '" r="' + (R - 1) + '" fill="#fff"/>' +
+                  '<circle cx="' + cx + '" cy="' + cy + '" r="' + (mine ? R - 1.5 : R - 1) + '" fill="' + s.color + '" fill-opacity="' + (mine ? 0.3 : 0) + '" stroke="' + s.color + '" stroke-width="' + (mine ? 3.5 : 2) + '"/>' +
+                  '<text x="' + cx + '" y="' + (cy + (label.length > 2 ? 3.2 : 3.8)) + '" text-anchor="middle" class="dot-label' + (label.length > 2 ? " small" : "") + (mine ? " mine" : "") + '">' + esc(label) + '</text></g>');
+      });
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart dots" role="img" aria-label="' + esc(opts.title || "The seats each team chose") + '">' + body.join("") + '</svg>' +
+           '<p class="caption">A dot per team, with its group number' + (opts.me ? "; yours is shaded" : "") + '. The triangle under a row marks the teams\' average.</p>';
+  }
+
+  // ---- the debrief: each team's guess against its choice, and the best reply to a guess ---------------------------
+  // A dot per team (across: what it expected a typical rival to sell; up: what it chose), the line of best replies,
+  // the point where each airline's seats are the best reply to the other's, and a grey line at what the teams
+  // actually chose on average. The group numbers sit beside the dots, each where it covers no dot and no other number.
+  function guessHtml(g, res, opts) {
+    opts = opts || {};
+    var teams = res ? res.teams.filter(function (t) { return t.guess != null; }) : [];
+    if (!teams.length) return '<p class="caption">No guesses to show for this round.</p>';
+    var W = 760, H = opts.h || 480, ml = 58, mr = 16, mt = 24, mb = 46, pw = W - ml - mr, ph = H - mt - mb, top = g.seats, xmax = top * 1.05, ymax = top * 1.07;
+    var X = function (v) { return ml + v / xmax * pw; }, Y = function (v) { return H - mb - v / ymax * ph; };
+    var color = opts.color || P.COLORS.blue, eq = mutual(g), step = tickStep(top), body = [], R = 6;
+    for (var v = 0; v <= top + 1e-9; v += step) {
+      body.push('<line x1="' + X(v) + '" x2="' + X(v) + '" y1="' + mt + '" y2="' + (H - mb) + '" stroke="' + P.COLORS.grid + '"/><text x="' + X(v) + '" y="' + (H - mb + 16) + '" text-anchor="middle" class="tick">' + fmt(v) + '</text>');
+      body.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + P.COLORS.grid + '"/><text x="' + (ml - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" class="tick">' + fmt(v) + '</text>');
+    }
+    body.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + (H - mb) + '" y2="' + (H - mb) + '" stroke="' + P.COLORS.text + '" stroke-width="1.2"/><line x1="' + ml + '" x2="' + ml + '" y1="' + mt + '" y2="' + (H - mb) + '" stroke="' + P.COLORS.text + '" stroke-width="1.2"/>');
+    body.push('<text x="' + (ml + pw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" class="axis">The team\'s guess of a typical rival\'s seats</text>');
+    body.push('<text transform="translate(14,' + (mt + ph / 2) + ') rotate(-90)" text-anchor="middle" class="axis">Seats the team chose</text>');
+    var mx = X(res.mean), left = mx > ml + pw * 0.6;
+    body.push('<line x1="' + mx + '" x2="' + mx + '" y1="' + mt + '" y2="' + (H - mb) + '" stroke="' + P.COLORS.grey + '" stroke-width="1.3" stroke-dasharray="10,4,2,4"/>');
+    body.push('<text x="' + (mx + (left ? -5 : 5)) + '" y="' + (mt + 11) + '" text-anchor="' + (left ? "end" : "start") + '" class="tick">what the teams chose on average: ' + fmt(res.mean, 1) + '</text>');
+    var line = [];
+    for (var r = 0; r <= top + 1e-9; r += top / 36) line.push(X(r).toFixed(2) + "," + Y(bestReply(g, r)).toFixed(2));
+    body.push('<polyline points="' + line.join(" ") + '" fill="none" stroke="' + P.COLORS.red + '" stroke-width="2.5"/>');
+    body.push('<circle cx="' + X(eq) + '" cy="' + Y(eq) + '" r="10" fill="none" stroke="' + P.COLORS.green + '" stroke-width="2.5"><title>' + esc(P.plain(eq) + " seats against " + P.plain(eq) + " seats: each the best reply to the other") + '</title></circle>');
+    var pts = teams.map(function (t) { return { t: t, cx: X(t.guess), cy: Y(t.seats), label: shortName(t.group), mine: t.group === opts.me }; });
+    pts.sort(function (x, y) { return x.cx - y.cx || x.cy - y.cy; });
+    var taken = pts.map(function (p) { return [p.cx - R, p.cy - R, p.cx + R, p.cy + R]; });
+    var free = function (bx) { return bx[0] >= ml && bx[2] <= W - 2 && bx[1] >= mt - 6 && bx[3] <= H - mb + 2 && !taken.some(function (q) { return bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1]; }); };
+    pts.forEach(function (p) {
+      var w = 7.2 * p.label.length + 2, hh = 13, offs = [[R + 2, -hh - 1], [-R - 2 - w, -hh - 1], [R + 2, 1], [-R - 2 - w, 1], [-w / 2, -R - hh - 2], [-w / 2, R + 2],
+                                                      [R + 2, -2 * hh - 2], [-R - 2 - w, -2 * hh - 2], [R + 2, hh + 2], [-R - 2 - w, hh + 2], [R + w + 6, -hh / 2], [-R - 2 * w - 6, -hh / 2]], bx = null;
+      for (var i = 0; i < offs.length && !bx; i++) { var c = [p.cx + offs[i][0], p.cy + offs[i][1], p.cx + offs[i][0] + w, p.cy + offs[i][1] + hh]; if (free(c)) bx = c; }
+      if (!bx) bx = [p.cx + R + 2, p.cy - hh - 1, p.cx + R + 2 + w, p.cy - 1];
+      taken.push(bx); p.box = bx;
+    });
+    pts.forEach(function (p) {
+      body.push('<circle class="team" cx="' + p.cx + '" cy="' + p.cy + '" r="' + (p.mine ? R + 2 : R) + '" fill="' + color + '" stroke="#fff" stroke-width="2"><title>' +
+                esc(p.t.group + ": expected " + fmt(p.t.guess) + ", chose " + fmt(p.t.seats) + " (best reply to what it expected: " + fmt(bestReply(g, p.t.guess)) + ")") + '</title></circle>');
+    });
+    pts.forEach(function (p) {
+      body.push('<text x="' + (p.box[0] + 1) + '" y="' + (p.box[3] - 2) + '" class="note-text" paint-order="stroke" stroke="white" stroke-width="3.5" fill="' + P.COLORS.text + '">' + esc(p.label) + '</text>');
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart guesses" role="img" aria-label="Each team\'s guess and its choice">' + body.join("") + '</svg>' +
+           '<div class="legend"><span class="legend-item"><span class="sw line" style="border-top:2.5px solid ' + P.COLORS.red + '"></span>Best reply to the guess: ' + esc(replyText(g, "the guess")) + '</span>' +
+           '<span class="legend-item"><span class="sw dot" style="border-color:' + color + ';background:' + color + '"></span>A team, with its group number: what it expected and what it chose</span>' +
+           '<span class="legend-item"><span class="sw dot" style="border-color:' + P.COLORS.green + '"></span>' + esc(P.plain(eq) + " against " + P.plain(eq)) + ': each the best reply to the other</span></div>';
+  }
+
+  // ---- the class's choices as rows for a CSV ---------------------------------------------------------------------
+  function csvRows(cls, T, times) {
+    var rows = [["class", "round", "group", "seats", "guess", "average profit", "rank in the round", "the others' average seats", "best reply to the others", "sent at"]];
+    T.keys.forEach(function (k) {
+      T.results[k].teams.slice().sort(byNumber).forEach(function (t) {
+        rows.push([cls, k, t.group, t.seats, t.guess == null ? "" : t.guess, t.average == null ? "" : Math.round(t.average * 100) / 100, t.rank, t.others == null ? "" : Math.round(t.others * 100) / 100,
+                   t.reply == null ? "" : Math.round(t.reply * 100) / 100, (times && times[t.group + "|" + k]) || ""]);
+      });
+    });
+    return rows;
+  }
+
+  return { fare: fare, profit: profit, bestReply: bestReply, mutual: mutual, shared: shared, replyText: replyText, groupNumber: groupNumber, shortName: shortName,
+           PHASES: PHASES, phaseLabel: phaseLabel, phaseClass: phaseClass, openRound: openRound, closedRound: closedRound,
+           roundResults: roundResults, teamOf: teamOf, totals: totals,
+           matrixHtml: matrixHtml, matchesHtml: matchesHtml, boardHtml: boardHtml, dotsHtml: dotsHtml, guessHtml: guessHtml, csvRows: csvRows };
+})();
+if (typeof module !== "undefined" && module.exports) module.exports = CompetitionCore;
+
+</script>
+<script>
+/* Marketplace Laboratory: QR codes for the class link, in the page itself (no library, no network). Byte mode, error
+   correction level M, versions 1 to 10, so up to 213 bytes of text. MLQR.matrix(text) gives the modules as rows of
+   0/1 without the quiet zone; MLQR.svg(text, size) the picture. tests/check_qr.py compares the modules with segno's. */
+var MLQR = (function () {
+  "use strict";
+  // Level M, versions 1..10: [data codewords per block and blocks in group 1, the same for group 2, EC codewords per block]
+  var BLOCKS = [[16, 1, 0, 0, 10], [28, 1, 0, 0, 16], [44, 1, 0, 0, 26], [32, 2, 0, 0, 18], [43, 2, 0, 0, 24],
+                [27, 4, 0, 0, 16], [31, 4, 0, 0, 18], [38, 2, 39, 2, 22], [36, 3, 37, 2, 22], [43, 4, 44, 1, 26]];
+  var ALIGN = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+  var VERSION_INFO = { 7: 0x07C94, 8: 0x085BC, 9: 0x09A99, 10: 0x0A4D3 };
+  var MASKS = [
+    function (r, c) { return (r + c) % 2 === 0; },
+    function (r, c) { return r % 2 === 0; },
+    function (r, c) { return c % 3 === 0; },
+    function (r, c) { return (r + c) % 3 === 0; },
+    function (r, c) { return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0; },
+    function (r, c) { return (r * c) % 2 + (r * c) % 3 === 0; },
+    function (r, c) { return ((r * c) % 2 + (r * c) % 3) % 2 === 0; },
+    function (r, c) { return ((r + c) % 2 + (r * c) % 3) % 2 === 0; }];
+
+  // GF(256) with the QR primitive polynomial x^8 + x^4 + x^3 + x^2 + 1
+  var EXP = [], LOG = [];
+  (function () {
+    var x = 1;
+    for (var i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+    for (var j = 255; j < 512; j++) EXP[j] = EXP[j - 255];
+  })();
+  function mul(a, b) { return a && b ? EXP[LOG[a] + LOG[b]] : 0; }
+  function generator(n) {       // coefficients of the degree-n generator polynomial, highest power first
+    var g = [1];
+    for (var i = 0; i < n; i++) {
+      var ng = []; for (var k = 0; k <= g.length; k++) ng.push(0);
+      for (var j = 0; j < g.length; j++) { ng[j] ^= g[j]; ng[j + 1] ^= mul(g[j], EXP[i]); }
+      g = ng;
+    }
+    return g;
+  }
+  function ecCodewords(data, n) {
+    var g = generator(n), res = [];
+    for (var k = 0; k < n; k++) res.push(0);
+    for (var i = 0; i < data.length; i++) {
+      var f = data[i] ^ res[0];
+      res.shift(); res.push(0);
+      if (f) for (var j = 0; j < n; j++) res[j] ^= mul(g[j + 1], f);
+    }
+    return res;
+  }
+  function toBytes(text) {
+    var s = unescape(encodeURIComponent(String(text))), out = [];
+    for (var i = 0; i < s.length; i++) out.push(s.charCodeAt(i));
+    return out;
+  }
+  function formatBits(mask) {
+    var data = mask;      // level M is 00, then the three mask bits
+    var val = data << 10;
+    for (var i = 14; i >= 10; i--) if ((val >> i) & 1) val ^= 0x537 << (i - 10);
+    return ((data << 10) | val) ^ 0x5412;
+  }
+  function penalty(m) {
+    var n = m.length, score = 0, r, c, run, dark = 0;
+    for (var pass = 0; pass < 2; pass++) {
+      for (r = 0; r < n; r++) {
+        run = 1;
+        for (c = 1; c <= n; c++) {
+          var cur = c < n ? (pass ? m[c][r] : m[r][c]) : -1, prev = pass ? m[c - 1][r] : m[r][c - 1];
+          if (cur === prev) run++; else { if (run >= 5) score += 3 + run - 5; run = 1; }
+        }
+        for (c = 0; c + 6 < n; c++) {
+          var line = []; for (var k = 0; k < 7; k++) line.push(pass ? m[c + k][r] : m[r][c + k]);
+          if (line.join("") === "1011101") {
+            var before = 0, after = 0;     // the quiet zone outside the symbol counts as light
+            for (k = 1; k <= 4; k++) { if (c - k < 0 || !(pass ? m[c - k][r] : m[r][c - k])) before++; if (c + 6 + k >= n || !(pass ? m[c + 6 + k][r] : m[r][c + 6 + k])) after++; }
+            if (before === 4 || after === 4) { score += 40; c += 6; }   // the next pattern can only start after this one
+          }
+        }
+      }
+    }
+    for (r = 0; r + 1 < n; r++) for (c = 0; c + 1 < n; c++) {
+      var v = m[r][c]; if (m[r][c + 1] === v && m[r + 1][c] === v && m[r + 1][c + 1] === v) score += 3;
+    }
+    for (r = 0; r < n; r++) for (c = 0; c < n; c++) dark += m[r][c];
+    var pct = 100 * dark / (n * n), lo = Math.floor(pct / 5) * 5, hi = lo + 5;
+    score += Math.min(Math.abs(lo - 50), Math.abs(hi - 50)) / 5 * 10;
+    return score;
+  }
+
+  function matrix(text, forceMask) {
+    var bytes = toBytes(text), v = 0, i, j, r, c;
+    for (i = 0; i < BLOCKS.length; i++) {
+      var cap0 = BLOCKS[i][0] * BLOCKS[i][1] + BLOCKS[i][2] * BLOCKS[i][3];
+      if (4 + (i + 1 <= 9 ? 8 : 16) + 8 * bytes.length <= 8 * cap0) { v = i + 1; break; }
+    }
+    if (!v) throw new Error("too long for a QR code (" + bytes.length + " bytes; the limit is 213)");
+    var b = BLOCKS[v - 1], cap = b[0] * b[1] + b[2] * b[3];
+    // the bit stream: mode, count, the bytes, terminator, padding
+    var bits = [];
+    var push = function (val, nbits) { for (var k = nbits - 1; k >= 0; k--) bits.push((val >> k) & 1); };
+    push(4, 4); push(bytes.length, v <= 9 ? 8 : 16);
+    bytes.forEach(function (x) { push(x, 8); });
+    for (i = 0; i < 4 && bits.length < 8 * cap; i++) bits.push(0);
+    while (bits.length % 8) bits.push(0);
+    var data = [];
+    for (i = 0; i < bits.length; i += 8) { var byte = 0; for (j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j]; data.push(byte); }
+    for (i = 0; data.length < cap; i++) data.push(i % 2 ? 0x11 : 0xEC);
+    // blocks, error correction, interleaving
+    var blocks = [], pos = 0;
+    for (i = 0; i < b[1]; i++) { blocks.push(data.slice(pos, pos + b[0])); pos += b[0]; }
+    for (i = 0; i < b[3]; i++) { blocks.push(data.slice(pos, pos + b[2])); pos += b[2]; }
+    var ecs = blocks.map(function (blk) { return ecCodewords(blk, b[4]); });
+    var stream = [], maxK = Math.max(b[0], b[2]);
+    for (i = 0; i < maxK; i++) blocks.forEach(function (blk) { if (i < blk.length) stream.push(blk[i]); });
+    for (i = 0; i < b[4]; i++) ecs.forEach(function (e) { stream.push(e[i]); });
+    // the modules: m holds the bits, fn marks function patterns and reserved areas
+    var n = 17 + 4 * v, m = [], fn = [];
+    for (r = 0; r < n; r++) { var row = [], frow = []; for (c = 0; c < n; c++) { row.push(0); frow.push(false); } m.push(row); fn.push(frow); }
+    var set = function (rr, cc, val) { m[rr][cc] = val ? 1 : 0; fn[rr][cc] = true; };
+    var finder = function (r0, c0) {
+      for (var dr = -1; dr <= 7; dr++) for (var dc = -1; dc <= 7; dc++) {
+        var rr = r0 + dr, cc = c0 + dc; if (rr < 0 || cc < 0 || rr >= n || cc >= n) continue;
+        var inside = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        set(rr, cc, inside && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)));
+      }
+    };
+    finder(0, 0); finder(0, n - 7); finder(n - 7, 0);
+    for (i = 8; i < n - 8; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    var al = ALIGN[v - 1];
+    al.forEach(function (rc) { al.forEach(function (cc) {
+      if ((rc <= 7 && cc <= 7) || (rc <= 7 && cc >= n - 8) || (rc >= n - 8 && cc <= 7)) return;   // would sit on a finder
+      for (var dr = -2; dr <= 2; dr++) for (var dc = -2; dc <= 2; dc++) set(rc + dr, cc + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+    }); });
+    for (i = 0; i <= 8; i++) { fn[8][i] = true; fn[i][8] = true; }                // format information
+    for (i = 0; i < 8; i++) { fn[8][n - 1 - i] = true; fn[n - 1 - i][8] = true; }
+    if (v >= 7) {
+      var vi = VERSION_INFO[v];
+      for (i = 0; i < 18; i++) { var bit = (vi >> i) & 1; set(Math.floor(i / 3), n - 11 + i % 3, bit); set(n - 11 + i % 3, Math.floor(i / 3), bit); }
+    }
+    // the data, in the zigzag from the bottom right, two columns at a time, skipping the timing column
+    var idx = 0, up = true;
+    for (var col = n - 1; col > 0; col -= 2) {
+      if (col === 6) col = 5;
+      for (var step = 0; step < n; step++) {
+        var rr = up ? n - 1 - step : step;
+        for (var dc = 0; dc < 2; dc++) {
+          var cc = col - dc; if (fn[rr][cc]) continue;
+          m[rr][cc] = idx < stream.length * 8 ? (stream[idx >> 3] >> (7 - (idx & 7))) & 1 : 0; idx++;
+        }
+      }
+      up = !up;
+    }
+    // mask and format information: try the eight masks, keep the one with the lowest penalty
+    var placeFormat = function (mm, mask) {
+      var f = formatBits(mask), at = function (k) { return (f >> (14 - k)) & 1; };
+      for (var k = 0; k < 6; k++) { mm[8][k] = at(k); mm[5 - k][8] = at(9 + k); }
+      mm[8][7] = at(6); mm[8][8] = at(7); mm[7][8] = at(8);
+      for (k = 0; k < 7; k++) mm[n - 1 - k][8] = at(k);
+      for (k = 0; k < 8; k++) mm[8][n - 8 + k] = at(7 + k);
+      mm[n - 8][8] = 1;
+    };
+    var masked = function (mask) {
+      var mm = m.map(function (row) { return row.slice(); });
+      for (var rr = 0; rr < n; rr++) for (var cc = 0; cc < n; cc++) if (!fn[rr][cc] && MASKS[mask](rr, cc)) mm[rr][cc] ^= 1;
+      placeFormat(mm, mask);
+      return mm;
+    };
+    if (forceMask != null) return masked(forceMask);
+    var best = null, bestScore = Infinity;
+    for (var k = 0; k < 8; k++) { var cand = masked(k), s = penalty(cand); if (s < bestScore) { best = cand; bestScore = s; } }
+    return best;
+  }
+
+  function svg(text, size) {
+    var m = matrix(text), n = m.length, q = 2, total = n + 2 * q, d = "";
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (m[r][c]) d += "M" + (c + q) + " " + (r + q) + "h1v1h-1z";
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + ' ' + total + '" width="' + size + '" height="' + size +
+           '" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+  }
+  return { matrix: matrix, svg: svg };
+})();
+if (typeof module !== "undefined" && module.exports) module.exports = MLQR;
+
+</script>
+<script>
+/* Competition Laboratory instructor page: the steps of the seats game, who has chosen what, and the class's link
+   and QR code, read straight from the pricing script (backend/Pricing.gs, version 7 or later). Sign in with the
+   instructor password of that script (the same one as on the Pricing Laboratory's instructor page; a password
+   remembered there is used here). Depends on PricingCore (pricing_core.js), CompetitionCore (competition_core.js)
+   and MLQR (qr.js). The page shows every team's choice as it arrives, so it stays off the room's screen while a
+   round is open; what the room sees is the projector page. */
+(function () {
+  "use strict";
+  var P = PricingCore, K = CompetitionCore, esc = P.esc, fmt = P.fmt, money = P.money;
+  var CONFIG = window.COMPETITIONLAB_CONFIG || {};
+  var ENDPOINT = (CONFIG.endpoint || "").trim();
+  var APP_URL = (CONFIG.app_url || "").replace(/\/+$/, "") || location.href.replace(/[?#].*$/, "").replace(/\/[^\/]*$/, "");
+  var CLASSES = (CONFIG.classes || []).map(function (c) { return String(c).trim().toUpperCase(); }).filter(Boolean);
+  var CRED_KEY = "pricinglab:instructor:cred", CLASS_KEY = "pricinglab:instructor:class";     // shared with the Pricing Laboratory's instructor page
+  var VIEWS = ["run", "setup"];
+  var NEEDS_VERSION = 7;      // the script version that knows the seats game with one round or two
+  // The instructor's steps, in order, for a class that plays one round and for one that plays two; each puts the
+  // class in the phase named.
+  var STEPS = { 1: [["r1open", "1. Open the round"], ["r1closed", "2. Close the round"], ["r1shown", "3. Show the results"], ["theory", "4. Show the best replies"]],
+                2: [["r1open", "1. Open round 1"], ["r1closed", "2. Close round 1"], ["r1shown", "3. Show round 1's results"], ["r2open", "4. Open round 2"],
+                    ["r2closed", "5. Close round 2"], ["r2shown", "6. Show round 2's results"], ["theory", "7. Show the best replies"]] };
+  var S = { cred: "", classes: CLASSES.slice(), cls: "", view: "run", contest: null, groups: [], version: "", answered: false, readAt: null, busy: false, error: "", msg: "", showChoices: false };
+
+  function $(id) { return document.getElementById(id); }
+  function fmtTime(ts, withDate) {
+    if (!ts) return "";
+    var o = withDate === false ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" };
+    o.timeZone = "Europe/London"; o.hour12 = false;
+    return new Date(ts * 1000).toLocaleString("en-GB", o).replace(",", "");
+  }
+  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+  function csvCell(v) { var s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function csv(rows) { return rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n") + "\r\n"; }
+  function download(name, text) {
+    var a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+  function classLink(cls) { return APP_URL + "/competition.html?class=" + encodeURIComponent(cls); }
+  function projectorLink(cls) { return classLink(cls) + "&projector=1"; }
+  function selectOptions(values, current) { return values.map(function (v) { return '<option value="' + esc(v) + '"' + (v === current ? " selected" : "") + '>' + esc(v) + '</option>'; }).join(""); }
+  function oldScript() { return S.answered && !(parseInt(S.version, 10) >= NEEDS_VERSION); }
+
+  // ---- the class record ------------------------------------------------------------------------------------------
+  function api(params) {
+    var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
+    return fetch(ENDPOINT + (ENDPOINT.indexOf("?") >= 0 ? "&" : "?") + qs).then(function (r) { return r.json(); });
+  }
+  function post(body) { return fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
+  // Reads the class's game. It is also the sign-in check: the script answers "bad token" or "locked" to a wrong
+  // password, whatever the class. A script from before the game answers without it.
+  function loadContest(cb) {
+    api({ token: S.cred, action: "contest", "class": S.cls }).then(function (j) {
+      if (j && j.ok) { S.contest = j.contest || null; S.groups = j.groups || []; S.version = j.version || ""; S.answered = true; S.readAt = Date.now() / 1000; }
+      if (cb) cb(j && j.ok ? null : ((j && j.error) || "no answer"));
+    }).catch(function (err) { if (cb) cb(String(err && err.message || err)); });
+  }
+  function pickClass() {
+    try { var c = localStorage.getItem(CLASS_KEY); if (c != null && S.classes.indexOf(c) >= 0) S.cls = c; } catch (e) {}
+    if (S.classes.indexOf(S.cls) < 0) S.cls = S.classes.length ? S.classes[0] : "";
+  }
+
+  // ---- sign-in and the top bar ---------------------------------------------------------------------------------
+  function storedCred() { try { return localStorage.getItem(CRED_KEY) || sessionStorage.getItem(CRED_KEY) || ""; } catch (e) { return ""; } }
+  function storeCred(cred, remember) { try { sessionStorage.setItem(CRED_KEY, cred); if (remember) localStorage.setItem(CRED_KEY, cred); else localStorage.removeItem(CRED_KEY); } catch (e) {} }
+  function clearCred() { try { sessionStorage.removeItem(CRED_KEY); localStorage.removeItem(CRED_KEY); } catch (e) {} }
+  function renderSignin(error) {
+    $("main").hidden = true; $("topbar").innerHTML = "";
+    if (!ENDPOINT) { $("signin").innerHTML = '<div class="error">This copy of the instructor page has no class record endpoint. Build it with <code>python3 build.py --config config.json</code> with a "pricing" section in the config.</div>'; return; }
+    $("signin").innerHTML = '<div class="panel"><form id="signin-form" class="signin">' +
+      '<div><label for="pw">Instructor password</label><input type="password" id="pw" autocomplete="current-password" autofocus></div>' +
+      '<div><label class="check"><input type="checkbox" id="remember"> Remember on this computer</label></div>' +
+      '<div><button type="submit" class="primary" id="signin-btn" style="width:100%">Sign in</button></div></form>' +
+      '<p class="caption">The same password as on the Pricing Laboratory\'s instructor page. Leave "Remember" unticked on a shared computer.</p>' +
+      '<div id="signin-error" class="error"' + (error ? "" : " hidden") + '>' + esc(error || "") + '</div></div>';
+    $("signin-form").onsubmit = function (ev) {
+      ev.preventDefault();
+      var pw = $("pw").value, remember = $("remember").checked, btn = $("signin-btn"), errEl = $("signin-error");
+      if (!pw) { errEl.textContent = "Please type the password."; errEl.hidden = false; return; }
+      btn.disabled = true; btn.textContent = "Checking…"; S.cred = pw; pickClass();
+      loadContest(function (err) {
+        if (err) {
+          S.cred = ""; btn.disabled = false; btn.textContent = "Sign in";
+          errEl.textContent = /bad token|locked/.test(err) ? (/locked/.test(err) ? "Too many wrong passwords; the class record refuses sign-ins for a while." : "Wrong password.") : "Could not reach the class record (" + err + ").";
+          errEl.hidden = false; return;
+        }
+        storeCred(pw, remember); start();
+      });
+    };
+  }
+  function renderTop() {
+    if (!S.cred) return;
+    $("topbar").innerHTML = '<span class="caption" id="top-status">' + (S.busy ? "Reading the class record…" : (S.readAt ? "Read at " + fmtTime(S.readAt, false) : "")) + '</span>' +
+      '<button type="button" id="refresh"' + (S.busy ? " disabled" : "") + '>Refresh</button><button type="button" id="signout">Sign out</button>';
+    $("refresh").onclick = function () { S.busy = true; renderTop(); loadContest(function (err) { S.busy = false; S.error = err || ""; render(); }); };
+    $("signout").onclick = function () { clearCred(); S.cred = ""; S.contest = null; S.answered = false; clearTimeout(pollTimer); renderSignin(); };
+  }
+  function start() {
+    $("signin").innerHTML = ""; $("main").hidden = false;
+    render(); schedulePoll();
+  }
+  // While a round is open the choices are read every five seconds.
+  var pollTimer = null;
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    if (!S.cred) return;
+    pollTimer = setTimeout(function () {
+      if (S.view === "run" && S.contest && K.openRound(S.contest.phase)) loadContest(function () { renderRun(); renderTop(); schedulePoll(); });
+      else schedulePoll();
+    }, 5000);
+  }
+
+  // ---- the page -------------------------------------------------------------------------------------------------------
+  function render() {
+    renderTop();
+    $("footer-status").textContent = (S.readAt ? "Class record read at " + fmtTime(S.readAt, false) : "") + (S.error ? " · " + S.error : "") +
+      (S.answered ? " · script version " + (S.version || "unknown (an old deployment)") : "");
+    renderClassBar();
+    VIEWS.forEach(function (v) { $("view-" + v).hidden = v !== S.view; });
+    Array.prototype.forEach.call($("views").querySelectorAll("button"), function (b) { b.classList.toggle("active", b.getAttribute("data-view") === S.view); });
+    if (S.view === "run") renderRun();
+    else renderSetup(S.cls);
+  }
+  function renderClassBar() {
+    var el = $("class-bar"), ct = S.contest;
+    if (!S.classes.length) { el.innerHTML = '<div class="info" style="margin:0">No classes: put this term\'s class codes under "classes" in config.json and rebuild.</div>'; return; }
+    el.innerHTML = '<div class="class-bar"><div><label for="class-pick">Class</label><select id="class-pick">' + selectOptions(S.classes, S.cls) + '</select></div>' +
+      '<div class="summary">' + plural(S.groups.length, "registered group") + (ct ? "; the game: " + esc(K.phaseLabel(ct.phase, ct.game.rounds).toLowerCase()) : "") + '.</div>' +
+      '<div class="projector"><a class="button primary" id="projector-open" target="_blank" rel="noopener" href="' + esc(projectorLink(S.cls)) + '">Open the projector page</a><div class="caption">The link to join, who has chosen, then the results</div></div></div>';
+    $("class-pick").onchange = function () { S.cls = this.value; S.msg = ""; S.showChoices = false; try { localStorage.setItem(CLASS_KEY, S.cls); } catch (e) {} loadContest(function () { render(); }); };
+  }
+
+  // ---- the game ------------------------------------------------------------------------------------------------------
+  // The choices by team: {group, r: {1: choice, 2: choice}}, in order of group number.
+  function byTeam(choices) {
+    var by = {};
+    (choices || []).forEach(function (c) { (by[c.group] || (by[c.group] = { group: c.group, r: {} })).r[c.round] = c; });
+    return Object.keys(by).map(function (k) { return by[k]; }).sort(function (x, y) { return K.groupNumber(x.group) - K.groupNumber(y.group); });
+  }
+  function roundsOf(choices) {
+    var rounds = {};
+    (choices || []).forEach(function (c) { (rounds[c.round] || (rounds[c.round] = [])).push(c); });
+    return rounds;
+  }
+  // What the numbers of the game imply, for the instructor's eyes: one airline alone, best replies to each other,
+  // the largest joint profit shared, both planes full.
+  function cheatSheet(g) {
+    var alone = K.bestReply(g, 0), eq = K.mutual(g), sh = K.shared(g);
+    return '<p class="caption cheat">Fare = ' + money(g.choke) + ' − ' + P.plain(g.slope) + ' × total seats; ' + money(g.mc) + ' a passenger; ' + fmt(g.seats) + '-seat planes (these numbers are in the script and on the slides). ' +
+      'Best reply to a rival: ' + esc(K.replyText(g, "its seats")) + '. Best replies to each other: ' + P.plain(eq) + ' each at ' + P.fareText(K.fare(g, eq, eq)) + ', profit ' + money(Math.round(K.profit(g, eq, eq))) + ' each. ' +
+      'Largest joint profit: ' + P.plain(sh) + ' each at ' + P.fareText(K.fare(g, sh, sh)) + ', ' + money(Math.round(K.profit(g, sh, sh))) + ' each; the best reply to ' + P.plain(sh) + ' is ' + P.plain(K.bestReply(g, sh)) + '. ' +
+      'Alone on the route: ' + P.plain(alone) + ' seats at ' + P.fareText(K.fare(g, alone, 0)) + '. Both planes full: ' + P.fareText(K.fare(g, g.seats, g.seats)) + ', profit ' + money(Math.round(K.profit(g, g.seats, g.seats))) + '.</p>';
+  }
+  function renderRun() {
+    var el = $("view-run"), ct = S.contest;
+    if (oldScript() || !ct) {
+      el.innerHTML = '<div class="error" id="old-script"><b>The script that answered does not know this game</b> (' + (S.version ? 'it is version ' + esc(S.version) : 'it sent no version number') + '): this page needs version ' + NEEDS_VERSION + ' or later. ' +
+        'In the Apps Script editor of the Pricing Laboratory, replace the code with the new <code>Pricing.local.gs</code>, check that its first line says VERSION ' + NEEDS_VERSION + ', then Deploy → Manage deployments → the pencil → Version: New version → Deploy. ' +
+        'The address this page uses is <span class="linkbox" style="display:inline">' + esc(ENDPOINT) + '</span>.</div>';
+      return;
+    }
+    var g = ct.game, phase = ct.phase, two = g.rounds > 1, steps = STEPS[two ? 2 : 1], order = steps.map(function (p) { return p[0]; });
+    var next = phase === "setup" ? order[0] : (order.indexOf(phase) >= 0 ? order[order.indexOf(phase) + 1] : "");
+    var teams = byTeam(ct.choices), rounds = roundsOf(ct.choices), n1 = (rounds[1] || []).length, n2 = (rounds[2] || []).length, open = K.openRound(phase), second = two || n2 > 0;
+    var h = '<div class="qblock"><h3>Run the game for class ' + esc(S.cls) + ' <span class="phase ' + K.phaseClass(phase) + '">Now: ' + esc(K.phaseLabel(phase, g.rounds)) + '</span></h3>' + cheatSheet(g) +
+      '<div class="row" style="margin:0 0 8px"><label for="rounds" style="margin:0">Rounds</label><select id="rounds" style="width:auto"><option value="1"' + (two ? "" : " selected") + '>One round</option><option value="2"' + (two ? " selected" : "") + '>Two rounds</option></select>' +
+      '<span class="caption">It can be changed at any time, also to play a second round after all.</span></div>' +
+      '<div class="steps">' + steps.map(function (p) { return '<button type="button" data-phase="' + p[0] + '"' + (next === p[0] ? ' class="primary"' : "") + '>' + esc(p[1]) + '</button>'; }).join("") + '</div>' +
+      '<p class="caption">The button for the next step is highlighted; any step can be pressed again to go back to it. While a round is open every team can send its seats and its guess, and change them. ' +
+      'Closing a round keeps every choice hidden; the choices go to every page and to the projector only when its results are shown (step ' + (two ? '3 for round 1, step 6 for round 2' : '3') + '). ' +
+      'Step ' + (two ? 7 : 4) + ' adds the guesses and the best replies for the debrief.</p>' +
+      '<div class="row"><button type="button" class="small" data-phase="setup">Back to not open</button><button type="button" class="small" id="reset-all">Delete every choice and start over</button></div>' +
+      (S.msg ? '<div class="' + (/Could not|refused|error/i.test(S.msg) ? "error" : "success") + '" id="run-msg">' + esc(S.msg) + '</div>' : "") + '</div>';
+    // who has chosen
+    var names = function (list) { return list.map(function (x) { return K.shortName(x.group || x); }).join(", "); };
+    h += '<div class="qblock"><h3>Choices <span class="badge" id="count-1">' + (second ? "round 1: " : "") + plural(n1, "team") + '</span>' + (second ? '<span class="badge" id="count-2">round 2: ' + plural(n2, "team") + '</span>' : "") + '</h3>';
+    if (open) {
+      var have = (rounds[open] || []).map(function (c) { return c.group; });
+      var pool = open === 2 && n1 ? (rounds[1] || []).map(function (c) { return c.group; }) : S.groups;
+      var waiting = pool.filter(function (grp) { return have.indexOf(grp) < 0; }).sort(function (x, y) { return K.groupNumber(x) - K.groupNumber(y); });
+      h += '<p id="waiting" style="margin:0 0 6px">' + (two ? "Round " + open : "The round") + ' is open. ' + (waiting.length ? 'Still to choose (' + (open === 2 && n1 ? "of round 1's teams" : "of the registered groups") + '): <b>' + esc(names(waiting)) + '</b>.' : 'Every ' + (open === 2 && n1 ? "team of round 1" : "registered group") + ' has chosen.') + '</p>';
+    }
+    h += '<details class="how" id="choices"' + (S.showChoices ? " open" : "") + '><summary>Every team\'s choice (keep this off the room\'s screen while a round is open)</summary>';
+    if (!teams.length) h += '<p class="caption">No choices yet.</p>';
+    else {
+      h += '<div class="wide"><table class="grid board" id="choices-table"><thead><tr><th>Team</th><th class="num">' + (second ? "Round 1: seats" : "Seats") + '</th><th class="num">guess</th><th>sent</th>' + (second ? '<th class="num">Round 2: seats</th><th class="num">guess</th><th>sent</th>' : "") + '<th></th></tr></thead><tbody>' +
+        teams.map(function (t) {
+          var cell = function (c) { return c ? '<td class="num">' + fmt(c.seats) + '</td><td class="num">' + fmt(c.guess) + '</td><td>' + fmtTime(c.ts, false) + '</td>' : '<td class="num">–</td><td class="num">–</td><td></td>'; };
+          return '<tr><td>' + esc(t.group) + '</td>' + cell(t.r[1]) + (second ? cell(t.r[2]) : "") + '<td><button type="button" class="small" data-remove="' + esc(t.group) + '">Remove</button></td></tr>';
+        }).join("") + '</tbody></table></div>' +
+        '<h4 style="margin:12px 0 4px">Leaderboard on the choices so far</h4>' + K.boardHtml(g, K.totals(g, rounds), Object.keys(rounds).length > 1 ? "both" : Number(Object.keys(rounds)[0]), {}) +
+        '<div class="row" style="margin-top:8px"><button type="button" id="csv-choices">Download the choices (CSV)</button></div>';
+    }
+    h += '</details></div>';
+    el.innerHTML = h;
+    $("choices").querySelector("summary").addEventListener("click", function () { S.showChoices = !$("choices").open; });      // the click comes before the fold
+    Array.prototype.forEach.call(el.querySelectorAll("button[data-phase]"), function (b) {
+      b.onclick = function () {
+        var ph = b.getAttribute("data-phase");
+        post({ token: S.cred, action: "contest_phase", "class": S.cls, phase: ph })
+          .then(function (j) { if (!j || !j.ok || !j.contest) throw new Error((j && j.error) || "no answer"); S.contest = j.contest; S.readAt = Date.now() / 1000; S.msg = "Class " + S.cls + ": " + K.phaseLabel(ph, j.contest.game.rounds).toLowerCase() + "."; render(); schedulePoll(); })
+          .catch(function (err) { S.msg = "Could not change the step: " + String(err && err.message || err); renderRun(); });
+      };
+    });
+    $("rounds").onchange = function () {
+      var n = Number(this.value);
+      post({ token: S.cred, action: "contest_rounds", "class": S.cls, rounds: n })
+        .then(function (j) { if (!j || !j.ok || !j.contest) throw new Error((j && j.error) || "no answer"); S.contest = j.contest; S.readAt = Date.now() / 1000; S.msg = "Class " + S.cls + " plays " + (n > 1 ? "two rounds" : "one round") + "."; render(); })
+        .catch(function (err) { S.msg = "Could not change the number of rounds: " + String(err && err.message || err); renderRun(); });
+    };
+    $("reset-all").onclick = function () {
+      if (!window.confirm("Delete every choice made in class " + S.cls + " and put the game back to 'not open yet'?")) return;
+      post({ token: S.cred, action: "contest_reset", "class": S.cls })
+        .then(function (j) { if (!j || !j.ok || !j.contest) throw new Error((j && j.error) || "no answer"); S.contest = j.contest; S.msg = plural(j.removed, "choice") + " deleted; the game is back to the start."; render(); })
+        .catch(function (err) { S.msg = "Could not reset: " + String(err && err.message || err); renderRun(); });
+    };
+    Array.prototype.forEach.call(el.querySelectorAll("button[data-remove]"), function (b) {
+      b.onclick = function () {
+        var grp = b.getAttribute("data-remove");
+        if (!window.confirm("Remove " + grp + "'s choices from class " + S.cls + "? (For a group that signed in under a wrong number, or a test.)")) return;
+        post({ token: S.cred, action: "contest_reset", "class": S.cls, group: grp })
+          .then(function (j) { if (!j || !j.ok || !j.contest) throw new Error((j && j.error) || "no answer"); S.contest = j.contest; S.msg = grp + "'s choices removed."; render(); })
+          .catch(function (err) { S.msg = "Could not remove: " + String(err && err.message || err); renderRun(); });
+      };
+    });
+    if ($("csv-choices")) $("csv-choices").onclick = function () {
+      var times = {};
+      ct.choices.forEach(function (c) { times[c.group + "|" + c.round] = fmtTime(c.ts); });
+      download("seats_game_" + S.cls + ".csv", csv(K.csvRows(S.cls, K.totals(g, rounds), times)));
+    };
+  }
+
+  // ---- links and QR ----------------------------------------------------------------------------------------------
+  function renderSetup(cls) {
+    var el = $("view-setup");
+    if (!cls) { el.innerHTML = ""; return; }
+    var link = classLink(cls);
+    el.innerHTML = '<div class="setup-grid"><div><p style="margin:4px 0 6px">Link for class <b>' + esc(cls) + '</b> (the group number and PIN are the ones the groups already have):</p>' +
+      '<div class="linkbox">' + esc(link) + '</div><div class="row" style="margin-top:8px"><button type="button" id="copy-link">Copy the link</button><span class="caption" id="copy-msg"></span></div>' +
+      '<p class="caption">Projector: <span class="linkbox" style="display:inline">' + esc(projectorLink(cls)) + '</span> (it shows this link and its QR code until round 1 closes)</p></div>' +
+      '<div>' + MLQR.svg(link, 200).replace("<svg ", '<svg class="qr" ') + '</div></div>';
+    $("copy-link").onclick = function () {
+      var done = function () { $("copy-msg").textContent = "Copied."; setTimeout(function () { $("copy-msg").textContent = ""; }, 2000); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function () { $("copy-msg").textContent = "Select the link and copy it."; });
+      else $("copy-msg").textContent = "Select the link and copy it.";
+    };
+  }
+
+  // ---- init -------------------------------------------------------------------------------------------------------------
+  function init() {
+    Array.prototype.forEach.call($("views").querySelectorAll("button"), function (b) { b.onclick = function () { S.view = b.getAttribute("data-view"); render(); }; });
+    var cred = storedCred();
+    if (!cred || !ENDPOINT) { renderSignin(); return; }
+    S.cred = cred; pickClass(); $("signin").innerHTML = '<p class="caption">Reading the class record…</p>';
+    loadContest(function (err) {
+      if (err) { S.cred = ""; if (/bad token|locked/.test(err)) clearCred(); renderSignin(/bad token/.test(err) ? "The saved password is no longer accepted; sign in again." : "Could not reach the class record (" + err + ")."); return; }
+      start();
+    });
+  }
+  document.addEventListener("DOMContentLoaded", init);
+  window.CompetitionLabInstructor = { state: S, render: function () { render(); } };
+})();
+
+</script>
+
+</body>
+</html>
