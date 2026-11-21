@@ -5,3 +5,6 @@ __pycache__/
 .DS_Store
 backend/Code.local.gs
 backend/Pricing.local.gs
+
+backend/IM.local.gs
+private/

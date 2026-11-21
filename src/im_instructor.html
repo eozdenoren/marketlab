@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Integrated Module: instructor view</title>
+<!--STYLE-->
+</head>
+<body>
+<div class="wrap">
+  <div class="row between">
+    <div><h1>Integrated Module: instructor view</h1><p class="caption" id="subtitle">Times, who has answered what, results. Keep this page off the room's screen.</p></div>
+    <div id="topbar" class="row"></div>
+  </div>
+  <div id="signin"></div>
+  <div id="main" hidden>
+    <div id="class-bar" class="panel shaded"></div>
+    <nav class="tabs" id="views">
+      <button type="button" data-view="times" class="active">Times</button>
+      <button type="button" data-view="answers">Answers</button>
+      <button type="button" data-view="t12">Results: Tasks 1 and 2</button>
+      <button type="button" data-view="t3">Results: Task 3</button>
+    </nav>
+    <section id="view-times"></section>
+    <section id="view-answers" hidden></section>
+    <section id="view-t12" hidden></section>
+    <section id="view-t3" hidden></section>
+  </div>
+  <footer><span id="footer-status"></span></footer>
+</div>
+<!--CONFIG-->
+<!--SCRIPTS-->
+</body>
+</html>

@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Integrated Module: instructor view</title>
+<style>
+:root { --text: #1f1e1c; --muted: #52514e; --line: #e4e3df; --panel: #f6f5f3; --primary: #2a78d6; --primary-dark: #1f5fae;
+        --accent: #eb6834; --gain: #2a78d6; --loss: #e34948; --radius: 8px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Source Sans 3", "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+       color: var(--text); background: #fff; font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 18px 24px 60px; }
+h1 { font-size: 1.7rem; margin: 0 0 2px; }
+h2 { font-size: 1.1rem; margin: 18px 0 8px; }
+.caption, .small { color: var(--muted); font-size: 0.86rem; }
+.note { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 8px 0 12px; color: var(--muted); font-size: 0.92rem; }
+.info { background: #e7f1fb; color: #1f5fae; padding: 10px 14px; border-radius: var(--radius); margin: 10px 0; }
+.error { background: #fbebeb; color: #9b1c1c; padding: 10px 14px; border-radius: var(--radius); margin: 10px 0; }
+.success { background: #e5f4e4; color: #1f6b2a; padding: 8px 12px; border-radius: var(--radius); margin: 8px 0; font-size: 0.92rem; }
+.panel { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 10px 0; background: #fff; }
+.panel.shaded { background: var(--panel); }
+details.panel > summary { cursor: pointer; font-weight: 600; list-style: none; }
+details.panel > summary::before { content: "▸ "; color: var(--muted); font-size: 0.8em; }
+details[open].panel > summary::before { content: "▾ "; }
+details.panel > summary::-webkit-details-marker { display: none; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.cols-4-8 { display: grid; grid-template-columns: 4fr 8fr; gap: 24px; align-items: start; }
+@media (max-width: 900px) { .cols, .cols-4-8 { grid-template-columns: 1fr; } }
+label { display: block; font-size: 0.9rem; color: var(--text); margin: 8px 0 3px; }
+input[type=number], input[type=text], select, textarea { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); width: 100%; }
+input[type=number]:focus, input[type=text]:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); border-color: var(--primary); background: #fff; }
+textarea { min-height: 110px; resize: vertical; }
+.radio label { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; font-weight: 400; }
+.radio input { margin-top: 4px; }
+button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; color: var(--text); }
+button:hover { border-color: var(--primary); color: var(--primary); }
+button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+button.primary:hover { background: var(--primary-dark); color: #fff; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.small { padding: 3px 9px; font-size: 0.85rem; }
+a.button { display: inline-block; padding: 7px 14px; border-radius: 6px; background: var(--primary); color: #fff; text-decoration: none; font-weight: 600; }
+a.button:hover { background: var(--primary-dark); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 14px 0 12px; }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; margin-bottom: -1px; color: var(--muted); }
+.tabs button.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.tabs.inner { margin: 6px 0 8px; }
+table.grid { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+table.grid th, table.grid td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: middle; }
+table.grid th { background: var(--panel); font-weight: 600; color: var(--muted); }
+table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.grid input { padding: 4px 6px; background: #fff; }
+table.grid input[type=number] { text-align: right; }
+table.spec td:first-child input { min-width: 90px; }
+table.grid td.remove { width: 32px; text-align: center; }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 8px; }
+.metric .label { color: var(--muted); font-size: 0.86rem; }
+.metric .value { font-size: 1.9rem; font-weight: 400; line-height: 1.15; }
+.metric .delta { font-size: 0.86rem; display: inline-block; padding: 1px 8px; border-radius: 10px; margin-top: 3px; }
+.metric .delta.up { background: #e5f4e4; color: #1f6b2a; } .metric .delta.down { background: #fbebeb; color: #9b1c1c; }
+.metric .delta.up.inverse { background: #fbebeb; color: #9b1c1c; } .metric .delta.down.inverse { background: #e5f4e4; color: #1f6b2a; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .tick { font-size: 11px; fill: var(--muted); } .chart .axis { font-size: 12px; fill: var(--muted); }
+.chart .note-text { font-size: 13px; font-weight: 600; }
+table.grid td.marked { box-shadow: inset 0 0 0 2px #c8102e; border-radius: 3px; }
+.dwl-note { margin-top: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 6px; }
+.legend-item { border: none; background: none; padding: 2px 4px; font-size: 0.82rem; color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+.legend-item.off { color: #b5b4ae; text-decoration: line-through; }
+.legend-item:disabled { color: var(--text); opacity: 1; cursor: default; }
+.sw { display: inline-block; width: 18px; height: 10px; } .sw.line { height: 0; } .sw.dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid; background: #fff; }
+.bars { margin: 6px 0 10px; }
+.bar-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-size: 0.86rem; }
+.bar-label { width: 36%; text-align: right; color: var(--muted); }
+.bar-track { position: relative; flex: 1; height: 22px; background: var(--panel); }
+.bar-track::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid #b5b4ae; }
+.bar { position: absolute; top: 2px; bottom: 2px; } .bar.gain { background: var(--gain); } .bar.loss { background: var(--loss); }
+.bar-val { position: absolute; top: 2px; font-size: 0.8rem; color: var(--muted); white-space: nowrap; width: 44px; text-align: right; }
+.bar-val:not([style*='max']) { text-align: left; }
+.pin { display: grid; grid-template-columns: 3fr 3.5fr 1.6fr; gap: 10px; align-items: end; }
+@media (max-width: 900px) { .pin { grid-template-columns: 1fr; } }
+.group-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.group-form { display: grid; grid-template-columns: 1.6fr 6fr 1.3fr; gap: 10px; align-items: end; }
+.group-form.with-pin { grid-template-columns: 1.4fr 1.2fr 5fr 1.3fr; }
+@media (max-width: 900px) { .group-form { grid-template-columns: 1fr; } }
+.status { color: var(--muted); font-size: 0.86rem; margin-top: 8px; }
+.status.err { color: #9b1c1c; }
+.badge { display: inline-block; font-size: 0.78rem; padding: 1px 8px; border-radius: 10px; background: var(--panel); color: var(--muted); margin-left: 8px; }
+.labbook-wrap { overflow-x: auto; }
+table.grid.labbook td { white-space: nowrap; }
+table.grid.labbook th { white-space: normal; min-width: 120px; }
+table.grid.labbook th .remove-entry { float: right; margin-left: 8px; padding: 0 6px; line-height: 1.5; color: var(--muted); background: #fff; }
+table.grid.labbook th .remove-entry:hover { color: var(--loss); border-color: var(--loss); }
+table.grid.labbook td .delta { display: block; font-size: 11px; line-height: 1.2; color: var(--muted); }
+.question { margin: 18px 0 6px; } .question h3 { margin: 0 0 4px; font-size: 1rem; }
+footer { margin-top: 30px; color: var(--muted); font-size: 0.8rem; }
+[hidden] { display: none !important; }
+.qsection { margin: 20px 0 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.qsection h2 { margin: 4px 0 6px; font-size: 1.05rem; }
+details.prompt > summary { cursor: pointer; color: var(--primary); font-size: 0.9rem; list-style: none; }
+details.prompt > summary::before { content: "\25B8 "; font-size: 0.8em; }
+details[open].prompt > summary::before { content: "\25BE "; }
+details.prompt > summary::-webkit-details-marker { display: none; }
+details.prompt > p { margin: 6px 0 10px; color: var(--muted); font-size: 0.95rem; }
+
+/* Instructor page: on top of style.css */
+.signin { display: grid; grid-template-columns: 2fr 1.6fr 1fr; gap: 12px; align-items: end; max-width: 760px; }
+@media (max-width: 900px) { .signin { grid-template-columns: 1fr; } }
+.signin label.check { display: flex; gap: 8px; align-items: center; margin-bottom: 9px; }
+.signin label.check input { width: auto; }
+.class-bar { display: grid; grid-template-columns: 2fr 3fr auto; gap: 14px; align-items: end; }
+.class-bar .projector { text-align: center; } .class-bar .projector .caption { font-size: 0.78rem; margin-top: 4px; max-width: 260px; }
+@media (max-width: 900px) { .class-bar { grid-template-columns: 1fr; } }
+.class-bar .summary { color: var(--muted); font-size: 0.9rem; padding-bottom: 8px; }
+.wide { overflow-x: auto; }
+table.grid.sticky th:first-child, table.grid.sticky td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
+table.grid.sticky th:first-child { background: var(--panel); }
+table.grid td.tick { text-align: center; white-space: nowrap; }
+table.grid td.ok { color: #1f6b2a; } table.grid td.bad { color: #9b1c1c; } table.grid td.unk { color: var(--muted); }
+.links { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+@media (max-width: 900px) { .links { grid-template-columns: 1fr 1fr; } }
+a.button { display: inline-block; text-align: center; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--text); text-decoration: none; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.button:hover { border-color: var(--primary); color: var(--primary); }
+a.button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-size: 1rem; padding: 10px 16px; }
+a.button.primary:hover { background: var(--primary-dark); }
+.answer { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 8px 0; white-space: pre-wrap; }
+.answer .who { font-weight: 600; margin-bottom: 4px; }
+.setup-grid { display: grid; grid-template-columns: 3fr 1.2fr; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .setup-grid { grid-template-columns: 1fr; } }
+.linkbox { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; word-break: break-all; }
+.qr { display: block; width: 200px; height: 200px; border: 1px solid var(--line); }
+.form-row { display: grid; grid-template-columns: 3fr 1.2fr; gap: 12px; align-items: end; }
+.form-row.three { grid-template-columns: 2fr 2fr 1.3fr; }
+@media (max-width: 900px) { .form-row, .form-row.three { grid-template-columns: 1fr; } }
+hr.sep { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
+.qblock { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 10px 0; }
+.qblock h3 { margin: 0 0 6px; font-size: 1rem; }
+.section-title { font-weight: 600; margin: 10px 0 6px; }
+.err-text { color: #9b1c1c; }
+
+/* Pricing Laboratory: on top of style.css */
+.fare-form { display: grid; grid-template-columns: 2fr 1.2fr; gap: 10px; align-items: end; max-width: 420px; }
+.fare-form input { font-size: 1.3rem; }
+.phase { display: inline-block; font-size: 0.82rem; padding: 2px 10px; border-radius: 10px; background: var(--panel); color: var(--muted); margin-left: 8px; vertical-align: middle; }
+.phase.open { background: #e5f4e4; color: #1f6b2a; } .phase.closed { background: #fbebeb; color: #9b1c1c; } .phase.revealed, .phase.round2 { background: #e7f1fb; color: #1f5fae; }
+table.grid.board td.rank { width: 40px; text-align: center; color: var(--muted); }
+table.grid.board tr.me td { background: #e7f1fb; font-weight: 600; }
+table.grid.methods tr.me td { background: #e7f1fb; font-weight: 600; }
+body.projector .wrap { max-width: 1400px; }
+body.projector table.grid.board { font-size: 1.35rem; } body.projector table.grid.board th { font-size: 1rem; }
+body.projector h1 { font-size: 2rem; }
+.briefing { background: var(--panel); border-radius: var(--radius); padding: 12px 16px; margin: 10px 0; }
+.briefing .story { margin: 0 0 6px; }
+.briefing ul.facts { margin: 0; padding-left: 20px; } .briefing ul.facts li { margin: 3px 0; }
+details.how { margin-top: 10px; }
+details.how summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+details.how[open] summary { color: inherit; }
+details.how ul { margin: 6px 0 0; padding-left: 20px; } details.how li { margin: 3px 0; }
+details.how .radio, details.how .row { margin-top: 6px; }
+.num-note { font-variant-numeric: tabular-nums; }
+.cols-5-7 { display: grid; grid-template-columns: 5fr 7fr; gap: 24px; align-items: start; }
+@media (max-width: 900px) { .cols-5-7 { grid-template-columns: 1fr; } }
+.wide { overflow-x: auto; }
+@media (max-width: 640px) {
+  .wrap { padding: 12px 12px 50px; }
+  .metrics { grid-template-columns: 1fr 1fr; }
+  .metric .value { font-size: 1.5rem; }
+  .fare-form { grid-template-columns: 1fr; max-width: none; }
+  .tabs button { padding: 8px 8px; }
+  table.flights .opt { display: none; }
+  table.grid { font-size: 0.86rem; } table.grid th, table.grid td { padding: 4px 5px; }
+}
+.flights td.best { font-weight: 600; color: #1f6b2a; }
+.reveal-line { font-size: 1.05rem; margin: 6px 0; }
+/* the Mocha tab's six views: each label on one line and the six in one row from about 1,130 px of page width (a
+   second row of labels below that) */
+.tabs.inner { flex-wrap: wrap; }
+.tabs.inner button { white-space: nowrap; padding: 8px 7px; font-size: 0.9rem; }
+.legend-item { cursor: default; }
+/* several routes in one class: the routes side by side (projector, class view, instructor settings) */
+.routes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; margin: 8px 0; }
+.route-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: #fff; min-width: 0; }
+.route-card h3 { margin: 0 0 6px; font-size: 1.05rem; } .route-card h4 { margin: 10px 0 4px; font-size: 0.95rem; }
+.route-card .reveal-line { font-size: 0.98rem; }
+.route-card label { margin-top: 6px; }
+body.projector .route-card table.grid.board { font-size: 1.05rem; } body.projector .route-card table.grid.board th { font-size: 0.85rem; }
+body.projector table.grid.board.overall { font-size: 1.15rem; }
+.briefing table.grid.routes { background: #fff; margin: 4px 0; }
+.route-card table.grid.board th, .route-card table.grid.board td { white-space: nowrap; } .route-card table.grid.board td.num-note { white-space: normal; }
+
+/* Integrated Module app: on top of style.css and pricing.css */
+.task { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin: 14px 0; background: #fff; }
+.task > h2 { margin: 0 0 6px; font-size: 1.1rem; }
+.task > h2 .phase { font-weight: 400; }
+.task p { margin: 6px 0; }
+.task .saved { color: #1f6b2a; font-size: 0.9rem; margin-left: 10px; }
+.task .problem { color: #9b1c1c; font-size: 0.92rem; margin: 6px 0; }
+.task .problem ul { margin: 2px 0; padding-left: 20px; }
+.when { background: var(--panel); border-radius: var(--radius); padding: 8px 14px; margin: 10px 0; }
+.when ul { margin: 0; padding-left: 20px; } .when li { margin: 2px 0; }
+.when .gone { color: var(--muted); }
+.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin: 8px 0; }
+.case { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; background: var(--panel); }
+.case h3 { margin: 0 0 4px; font-size: 1rem; }
+.case label { margin: 6px 0 2px; }
+.case input { background: #fff; }
+.case .space { font-size: 0.86rem; color: var(--muted); margin-top: 6px; }
+.case .space.over { color: #9b1c1c; font-weight: 600; }
+table.grid.forecast input { width: 90px; }
+table.grid.forecast td.price { font-weight: 600; white-space: nowrap; }
+.downloads { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.seats-form { display: grid; grid-template-columns: repeat(3, minmax(120px, 200px)) auto; gap: 10px; align-items: end; }
+.seats-form input { background: #fff; }
+@media (max-width: 640px) { .seats-form { grid-template-columns: 1fr; } }
+.result-big { font-size: 1.5rem; font-weight: 600; }
+table.grid.results td.share { font-weight: 600; }
+.class-bar { display: flex; gap: 18px; align-items: end; flex-wrap: wrap; }
+.times-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 18px; }
+.times-form input { background: #fff; font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; width: 100%; }
+table.grid.answers td.yes { background: #e5f4e4; } table.grid.answers td.no { color: var(--muted); }
+table.grid.answers td, table.grid.answers th { white-space: nowrap; }
+.signin { display: grid; grid-template-columns: 3fr 2fr 1.2fr; gap: 12px; align-items: end; max-width: 760px; }
+label.check { display: flex; gap: 8px; align-items: center; margin: 0; }
+table.grid.results td:first-child, table.grid.results th:first-child { white-space: nowrap; }
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row between">
+    <div><h1>Integrated Module: instructor view</h1><p class="caption" id="subtitle">Times, who has answered what, results. Keep this page off the room's screen.</p></div>
+    <div id="topbar" class="row"></div>
+  </div>
+  <div id="signin"></div>
+  <div id="main" hidden>
+    <div id="class-bar" class="panel shaded"></div>
+    <nav class="tabs" id="views">
+      <button type="button" data-view="times" class="active">Times</button>
+      <button type="button" data-view="answers">Answers</button>
+      <button type="button" data-view="t12">Results: Tasks 1 and 2</button>
+      <button type="button" data-view="t3">Results: Task 3</button>
+    </nav>
+    <section id="view-times"></section>
+    <section id="view-answers" hidden></section>
+    <section id="view-t12" hidden></section>
+    <section id="view-t3" hidden></section>
+  </div>
+  <footer><span id="footer-status"></span></footer>
+</div>
+<script>window.IM_CONFIG = {"endpoint": "https://script.google.com/macros/s/AKfycbx852IwYZZm_3MiOppUy6PuFSbVbCfOKAQFtDSojNoNiDTTvLfOUSTlG3kkUEwZcakFHw/exec", "classes": ["CM17AUT26", "LIVE-TEST"], "app_url": "https://eozdenoren.github.io/marketlab"};</script>
+<script>
+/* Integrated Module app (Bigjet vs. Fastair): the rules of Tasks 1 and 2 as arithmetic, shared by the class page,
+   the instructor page and the checks. Plain script, no dependencies; also loads in node (module.exports).
+
+   What is here is what the brief states: how passengers book, what a plan earns, and how a forecast is scored
+   against the truth. What is NOT here, on purpose: anything that finds a best plan, and anything about Task 3.
+   The pages are public, so a solver in them would hand out the answers; the benchmarks the instructor page needs
+   are worked out privately and arrive with the class's data. Task 3's price rule is in im_task3.js, which the
+   class page does not load: the script works out a group's Task 3 results and sends the numbers.
+
+   A market is two lists of the same length: e[i] is passenger i's valuation of an economy seat and b[i] of a
+   business-class seat (b[i] >= e[i]). */
+var IMCore = (function () {
+  "use strict";
+  var COSTS = { perM2: 1200, economyM2: 0.5, businessM2: 1.5, loanerM2: 75 };
+
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function fmt(x, d, signed) {
+    if (x == null || (typeof x === "number" && isNaN(x))) return "–";
+    if (d === undefined) d = 0;
+    if (Math.abs(x) < 5e-10) x = 0;
+    var s = Math.abs(x).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+    return (x < 0 ? "-" : (signed ? "+" : "")) + s;
+  }
+  function money(x, d, signed) { return x == null || isNaN(x) ? "–" : (x < 0 ? "-$" : (signed ? "+$" : "$")) + fmt(Math.abs(x), d); }
+  function costs(c) { c = c || {}; var o = {}; Object.keys(COSTS).forEach(function (k) { o[k] = c[k] === undefined ? COSTS[k] : Number(c[k]); }); return o; }
+  function seatCost(c, cls) { c = costs(c); return c.perM2 * (cls === "business" ? c.businessM2 : c.economyM2); }
+  function spaceUsed(plan, c) { c = costs(c); return c.economyM2 * (plan.qe || 0) + c.businessM2 * (plan.qb || 0); }
+  function loanerCost(c) { c = costs(c); return c.perM2 * c.loanerM2; }
+
+  // ---- Tasks 1 and 2: one airline, seats and prices set in advance ---------------------------------------------
+  // The order in which passengers book: the highest valuations first (economy valuation, then business, then the
+  // passenger's number, so the order is the same on every machine).
+  function bookingOrder(e, b) {
+    var idx = e.map(function (_, i) { return i; });
+    idx.sort(function (i, j) { return (e[j] - e[i]) || (b[j] - b[i]) || (i - j); });
+    return idx;
+  }
+  // plan = {qe, pe, qb, pb}: seats and price in each class (a class with no seats is not on offer).
+  // Each passenger buys the class with the larger gap between valuation and price, if that gap is not negative and a
+  // seat in that class is free (a tie goes to business); if that class is full, the other class, if its price is
+  // not above the valuation. Returns the seats sold in each class.
+  function book(e, b, plan, order) {
+    var qe = Math.max(0, plan.qe || 0), qb = Math.max(0, plan.qb || 0), pe = Number(plan.pe) || 0, pb = Number(plan.pb) || 0;
+    var se = 0, sb = 0, idx = order || bookingOrder(e, b);
+    for (var k = 0; k < idx.length && (se < qe || sb < qb); k++) {
+      var i = idx[k], ge = qe > 0 ? e[i] - pe : -1, gb = qb > 0 ? b[i] - pb : -1;
+      if (ge < 0 && gb < 0) continue;
+      var first = (gb >= 0 && gb >= ge) ? "b" : "e";
+      if (first === "b") { if (sb < qb) sb++; else if (ge >= 0 && se < qe) se++; }
+      else { if (se < qe) se++; else if (gb >= 0 && sb < qb) sb++; }
+    }
+    return { soldE: se, soldB: sb };
+  }
+  // What a plan earns: the revenue from the tickets sold, minus the cost of every seat on the aircraft (or the fixed
+  // cost of the loaner), minus the survey waves bought. opts = {costs, fixedCost, surveyCost, order}.
+  function realised(e, b, plan, opts) {
+    opts = opts || {};
+    var s = book(e, b, plan, opts.order), qe = Math.max(0, plan.qe || 0), qb = Math.max(0, plan.qb || 0);
+    var revenue = s.soldE * (Number(plan.pe) || 0) + s.soldB * (Number(plan.pb) || 0);
+    var cost = opts.fixedCost !== undefined && opts.fixedCost !== null ? Number(opts.fixedCost) : qe * seatCost(opts.costs, "economy") + qb * seatCost(opts.costs, "business");
+    return { soldE: s.soldE, soldB: s.soldB, unsoldE: qe - s.soldE, unsoldB: qb - s.soldB, revenue: revenue, cost: cost,
+             survey: Number(opts.surveyCost) || 0, profit: revenue - cost - (Number(opts.surveyCost) || 0) };
+  }
+  // The four cases of Task 2 from a group's answers t2 = {eco: {q, p, profit}, bus: {q, p, profit},
+  // mixed: {qe, pe, qb, pb, profit}, loaner: {qe, pe, qb, pb, profit}}; each case's result, or null where unanswered.
+  var T2_CASES = ["eco", "bus", "mixed", "loaner"];
+  function planOf(kind, a) {
+    if (!a) return null;
+    if (kind === "eco") return { qe: a.q, pe: a.p, qb: 0, pb: 0 };
+    if (kind === "bus") return { qe: 0, pe: 0, qb: a.q, pb: a.p };
+    return { qe: a.qe, pe: a.pe, qb: a.qb, pb: a.pb };
+  }
+  function task2Results(e, b, t2, opts) {
+    opts = opts || {};
+    var order = bookingOrder(e, b), out = {};
+    T2_CASES.forEach(function (kind) {
+      var a = t2 && t2[kind], plan = planOf(kind, a);
+      if (!plan || checkPlan(kind, a, opts.costs).length) { out[kind] = null; return; }
+      var r = realised(e, b, plan, { costs: opts.costs, order: order, surveyCost: opts.surveyCost, fixedCost: kind === "loaner" ? loanerCost(opts.costs) : undefined });
+      r.predicted = a.profit === undefined || a.profit === null || a.profit === "" ? null : Number(a.profit);
+      out[kind] = r;
+    });
+    return out;
+  }
+
+  // ---- Task 1: a forecast against the truth -------------------------------------------------------------------
+  // Root mean squared error over the rows given (all rows if none are given).
+  function rmse(pred, truth, rows) {
+    var s = 0, n = 0;
+    (rows || truth.map(function (_, i) { return i; })).forEach(function (i) { var d = Number(pred[i]) - truth[i]; if (!isNaN(d)) { s += d * d; n++; } });
+    return n ? Math.sqrt(s / n) : null;
+  }
+  function countAtLeast(vals, price) { var n = 0; for (var i = 0; i < vals.length; i++) if (vals[i] >= price) n++; return n; }
+  // A range meant to hold the truth 8 times in 10 (alpha = 0.2): its width, plus 2/alpha times the distance by
+  // which the truth falls outside it. Lower is better; a narrow range that holds the truth scores best.
+  function intervalScore(low, high, truth, alpha) {
+    alpha = alpha || 0.2;
+    if (low === "" || low == null || high === "" || high == null) return null;
+    low = Number(low); high = Number(high);
+    if (isNaN(low) || isNaN(high)) return null;
+    if (high < low) { var t = low; low = high; high = t; }
+    return (high - low) + (2 / alpha) * Math.max(0, low - truth) + (2 / alpha) * Math.max(0, truth - high);
+  }
+  // Part B from a group's answers t1b = {eco: [{best, low, high} per listed price], bus: [...]} and the truth.
+  function forecastResults(e, b, prices, t1b) {
+    var out = { rows: [], absError: 0, interval: 0, inside: 0, n: 0 };
+    [["eco", e, prices.economy], ["bus", b, prices.business]].forEach(function (it) {
+      (it[2] || []).forEach(function (price, k) {
+        var a = (t1b && t1b[it[0]] && t1b[it[0]][k]) || {}, truth = countAtLeast(it[1], price);
+        var best = a.best === "" || a.best === undefined || a.best === null ? NaN : Number(a.best), sc = intervalScore(a.low, a.high, truth);
+        var row = { cls: it[0], price: price, truth: truth, best: isNaN(best) ? null : best, low: a.low === "" || a.low == null ? null : Number(a.low), high: a.high === "" || a.high == null ? null : Number(a.high),
+                    absError: isNaN(best) ? null : Math.abs(best - truth), interval: sc };
+        row.inside = row.low !== null && row.high !== null && truth >= Math.min(row.low, row.high) && truth <= Math.max(row.low, row.high);
+        out.rows.push(row);
+        if (row.absError !== null && sc !== null) { out.absError += row.absError; out.interval += sc; out.n++; if (row.inside) out.inside++; }
+      });
+    });
+    out.complete = out.n === out.rows.length && out.n > 0;
+    return out;
+  }
+
+  // ---- what the pages check before sending ----------------------------------------------------------------------
+  function isWhole(v) { var x = Number(v); return v !== "" && v !== null && v !== undefined && !isNaN(x) && x === Math.round(x) && x >= 0; }
+  function isPrice(v) { var x = Number(v); return v !== "" && v !== null && v !== undefined && !isNaN(x) && x >= 0 && x <= 1e6; }
+  function isNumber(v) { var x = Number(v); return v !== "" && v !== null && v !== undefined && !isNaN(x) && Math.abs(x) <= 1e9; }
+  // kind: "eco" | "bus" (answer {q, p, profit}), "mixed" | "loaner" ({qe, pe, qb, pb, profit}), "seats" ({qe, qb, profit}).
+  // Returns the problems as sentences (none: the answer can be saved).
+  function checkPlan(kind, a, c) {
+    var errs = []; a = a || {};
+    if (kind === "eco" || kind === "bus") {
+      if (!isWhole(a.q)) errs.push("The number of seats must be a whole number.");
+      if (!isPrice(a.p)) errs.push("The price must be a number of dollars, without the $ sign.");
+    } else {
+      if (!isWhole(a.qe)) errs.push("The number of economy seats must be a whole number.");
+      if (!isWhole(a.qb)) errs.push("The number of business-class seats must be a whole number.");
+      if (kind !== "seats") {
+        if (!isPrice(a.pe)) errs.push("The economy price must be a number of dollars, without the $ sign.");
+        if (!isPrice(a.pb)) errs.push("The business-class price must be a number of dollars, without the $ sign.");
+      }
+      if (kind === "loaner" && isWhole(a.qe) && isWhole(a.qb) && spaceUsed({ qe: Number(a.qe), qb: Number(a.qb) }, c) > costs(c).loanerM2 + 1e-9)
+        errs.push("These seats need " + fmt(spaceUsed({ qe: Number(a.qe), qb: Number(a.qb) }, c), 1) + " square metres; the loaner has " + fmt(costs(c).loanerM2) + ".");
+    }
+    if (!isNumber(a.profit)) errs.push("The predicted profit must be a number of dollars, without the $ sign.");
+    return errs;
+  }
+  // Part B: every listed price needs a best guess, a low and a high figure, whole numbers from 0 to n, low <= best <= high.
+  function checkForecast(t1b, prices, n) {
+    var errs = [];
+    [["eco", "economy"], ["bus", "business"]].forEach(function (it) {
+      (prices[it[1]] || []).forEach(function (price, k) {
+        var a = (t1b && t1b[it[0]] && t1b[it[0]][k]) || {}, label = (it[0] === "eco" ? "Economy" : "Business") + " at " + money(price) + ": ";
+        if (![a.best, a.low, a.high].every(function (v) { return isWhole(v) && Number(v) <= n; })) { errs.push(label + "give a best guess, a low and a high figure, each a whole number from 0 to " + n + "."); return; }
+        if (!(Number(a.low) <= Number(a.best) && Number(a.best) <= Number(a.high))) errs.push(label + "the best guess must lie between the low and the high figure.");
+      });
+    });
+    return errs;
+  }
+  // Part A: the uploaded file. Three columns (observation, economy_valuation, business_valuation), one row per
+  // passenger 1..n, in any order; a header row is allowed. Returns {ok, eco: [n], bus: [n], errors: [...]}.
+  function parsePredictions(text, n) {
+    var lines = String(text || "").replace(/^﻿/, "").split(/\r\n|\n|\r/).filter(function (l) { return l.trim() !== ""; });
+    var eco = [], bus = [], seen = 0, errors = [];
+    lines.forEach(function (line, k) {
+      var cells = line.split(/[,;\t]/).map(function (s) { return s.trim().replace(/^"|"$/g, ""); });
+      if (k === 0 && isNaN(Number(cells[0]))) return;                                  // the header
+      if (errors.length >= 5) return;
+      var id = Number(cells[0]), ev = Number(cells[1]), bv = Number(cells[2]);
+      if (cells.length < 3 || cells[1] === "" || cells[2] === "" || isNaN(id) || isNaN(ev) || isNaN(bv)) { errors.push("Line " + (k + 1) + " does not have a passenger number and two valuations."); return; }
+      if (id !== Math.round(id) || id < 1 || id > n) { errors.push("Line " + (k + 1) + ": the observation must be a passenger number from 1 to " + n + "."); return; }
+      if (eco[id - 1] !== undefined) { errors.push("Passenger " + id + " appears twice."); return; }
+      eco[id - 1] = ev; bus[id - 1] = bv; seen++;
+    });
+    if (!errors.length && seen !== n) errors.push("The file has predictions for " + seen + " passengers; it needs all " + n + ".");
+    return { ok: !errors.length, eco: eco, bus: bus, errors: errors };
+  }
+  function csvCell(v) { var s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function toCsv(header, rows) { return [header].concat(rows).map(function (r) { return r.map(csvCell).join(","); }).join("\n") + "\n"; }
+
+  return { COSTS: COSTS, T2_CASES: T2_CASES, esc: esc, fmt: fmt, money: money, costs: costs, seatCost: seatCost, spaceUsed: spaceUsed, loanerCost: loanerCost,
+           bookingOrder: bookingOrder, book: book, realised: realised, planOf: planOf, task2Results: task2Results,
+           rmse: rmse, countAtLeast: countAtLeast, intervalScore: intervalScore, forecastResults: forecastResults,
+           isWhole: isWhole, isPrice: isPrice, checkPlan: checkPlan, checkForecast: checkForecast, parsePredictions: parsePredictions, toCsv: toCsv };
+})();
+if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
+
+</script>
+<script>
+/* Integrated Module app: Task 3's price rule (two airlines choose seats, prices settle). Loaded by the instructor
+   page and the checks, NOT by the class page: a group's Task 3 results are worked out by the script, which has the
+   same rule (backend/IM.gs; tests/check_im_backend.js checks the two agree). Adds to IMCore. No solver here either:
+   nothing in this file finds a best reply or an equilibrium. */
+if (typeof module !== "undefined" && module.exports) { var IMCore = require("./im_core.js"); }
+(function (C) {
+  "use strict";
+  var seatCost = C.seatCost;
+  // The valuations sorted once: es economy, us upgrades, both from the highest down.
+  function sortedMarket(e, b) {
+    var es = e.slice().sort(function (x, y) { return y - x; });
+    var us = e.map(function (v, i) { return b[i] - v; }).sort(function (x, y) { return y - x; });
+    return { n: e.length, es: es, us: us };
+  }
+  // Prices when the two airlines together carry `passengers` people, `business` of them in business class: the
+  // economy price is the highest at which that many people fly, and business costs that plus the highest upgrade
+  // price at which that many take business. More seats than the market can fill: the price falls to the lowest
+  // valuation and the surplus seats fly empty (fillE, fillB: the share of the seats offered that are sold).
+  function clearing(m, passengers, business) {
+    var n = m.n, T = Math.max(0, Math.round(passengers)), K = Math.max(0, Math.min(Math.round(business), T));
+    var pe = T < 1 ? m.es[0] : m.es[Math.min(T, n) - 1], pu = K < 1 ? m.us[0] : m.us[Math.min(K, n) - 1];
+    var soldB = Math.min(K, n), soldE = Math.max(0, Math.min(T, n) - soldB), offeredE = T - K;
+    return { pe: pe, pu: pu, pb: pe + pu, fillB: K > 0 ? soldB / K : 1, fillE: offeredE > 0 ? soldE / offeredE : 1, oversupplied: T > n };
+  }
+  // What `mine` = {qe, qb} earns against `rival` = {qe, qb}. Every seat offered is paid for.
+  function against(m, mine, rival, c) {
+    var mq = { qe: Math.max(0, mine.qe || 0), qb: Math.max(0, mine.qb || 0) }, rq = { qe: Math.max(0, (rival && rival.qe) || 0), qb: Math.max(0, (rival && rival.qb) || 0) };
+    var cl = clearing(m, mq.qe + mq.qb + rq.qe + rq.qb, mq.qb + rq.qb);
+    var revenue = mq.qe * cl.fillE * cl.pe + mq.qb * cl.fillB * cl.pb, cost = mq.qe * seatCost(c, "economy") + mq.qb * seatCost(c, "business");
+    return { pe: cl.pe, pb: cl.pb, soldE: mq.qe * cl.fillE, soldB: mq.qb * cl.fillB, revenue: revenue, cost: cost, profit: revenue - cost, oversupplied: cl.oversupplied };
+  }
+  // Scenario 5: the average over every other team's plan (plans = [{qe, qb}, ...], the team's own left out by the caller).
+  function fieldAverage(m, mine, plans, c) {
+    var n = 0, profit = 0, pe = 0, pb = 0, over = 0;
+    (plans || []).forEach(function (r) { var a = against(m, mine, r, c); n++; profit += a.profit; pe += a.pe; pb += a.pb; if (a.oversupplied) over++; });
+    return n ? { matches: n, profit: profit / n, pe: pe / n, pb: pb / n, oversupplied: over } : { matches: 0, profit: null, pe: null, pb: null, oversupplied: 0 };
+  }
+
+  C.sortedMarket = sortedMarket; C.clearing = clearing; C.against = against; C.fieldAverage = fieldAverage;
+})(IMCore);
+if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
+
+</script>
+<script>
+/* Integrated Module app, the instructor page: the class's times, who has saved what, and the results, worked out
+   here from the market the script sends to the instructor only, then released to the groups. Sign in with the
+   instructor password of the module's script. Depends on IMCore (im_core.js). The page shows the true valuations'
+   consequences (best profits, Fastair's seats), so it stays off the room's screen. */
+(function () {
+  "use strict";
+  var C = IMCore, esc = C.esc, fmt = C.fmt, money = C.money;
+  var CONFIG = window.IM_CONFIG || {};
+  var ENDPOINT = (CONFIG.endpoint || "").trim();
+  var APP_URL = (CONFIG.app_url || "").replace(/\/+$/, "") || location.href.replace(/[?#].*$/, "").replace(/\/[^\/]*$/, "");
+  var CLASSES = (CONFIG.classes || []).map(function (c) { return String(c).trim().toUpperCase(); }).filter(Boolean);
+  var CRED_KEY = "im:instructor:cred", CLASS_KEY = "im:instructor:class";
+  var VIEWS = ["times", "answers", "t12", "t3"];
+  var TIMES = [["open", "Tasks 1 and 2 open (the Lima data appears)"], ["t12_due", "Tasks 1 and 2 due"], ["t3_open", "Task 3 released (the Nairobi data appears)"],
+               ["r1_due", "Scenario 5, Round 1 due"], ["r1_show", "Round 1's plans shown to the groups"], ["t3_due", "Task 3 due (Scenario 4 and the final round)"]];
+  var ITEMS = [["t1a", "Predictions"], ["t1b", "Forecast"], ["t2", "Task 2"], ["s4", "Scenario 4"], ["s5r1", "S5 Round 1"], ["s5f", "S5 final"]];
+  var CASES = [["eco", "Economy only"], ["bus", "Business only"], ["mixed", "Mixed"], ["loaner", "Loaner"]];
+  var S = { cred: "", cls: "", view: "times", data: null, version: "", readAt: 0, busy: false, error: "", msg: "" };
+
+  function $(id) { return document.getElementById(id); }
+  function num(group) { var m = /(\d+)\s*$/.exec(String(group)); return m ? Number(m[1]) : 0; }
+  function clockTime(ts) { return ts ? new Date(ts * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).replace(",", "") : ""; }
+  function localInput(isoText) {       // an ISO time as the text a datetime-local box takes, in this computer's time zone
+    if (!isoText) return "";
+    var d = new Date(isoText), p = function (x) { return (x < 10 ? "0" : "") + x; };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function download(name, text) {
+    var a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+  function api(params) {
+    var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
+    return fetch(ENDPOINT + (ENDPOINT.indexOf("?") >= 0 ? "&" : "?") + qs).then(function (r) { return r.json(); });
+  }
+  function post(body) { body.token = S.cred; body["class"] = S.cls; return fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
+  function load(cb) {
+    api({ token: S.cred, action: "admin", "class": S.cls }).then(function (j) {
+      if (j && j.ok) { S.data = j; S.version = j.version || ""; S.readAt = Date.now() / 1000; }
+      if (cb) cb(j && j.ok ? null : ((j && j.error) || "no answer"));
+    }).catch(function (err) { if (cb) cb(String(err && err.message || err)); });
+  }
+  function groups() {       // every group that is registered or has saved something, in order of number
+    var d = S.data, seen = {};
+    (d.groups || []).concat(Object.keys(d.entries || {})).forEach(function (g) { seen[g] = true; });
+    return Object.keys(seen).sort(function (a, b) { return num(a) - num(b); });
+  }
+  function entryOf(g, item) { var e = S.data.entries[g]; return e && e[item] ? e[item] : null; }
+  function wavesOf(g) { return (S.data.waves[g] || []).length; }
+
+  // ---- sign-in -------------------------------------------------------------------------------------------------------
+  function storedCred() { try { return localStorage.getItem(CRED_KEY) || sessionStorage.getItem(CRED_KEY) || ""; } catch (e) { return ""; } }
+  function storeCred(cred, remember) { try { sessionStorage.setItem(CRED_KEY, cred); if (remember) localStorage.setItem(CRED_KEY, cred); else localStorage.removeItem(CRED_KEY); } catch (e) {} }
+  function clearCred() { try { sessionStorage.removeItem(CRED_KEY); localStorage.removeItem(CRED_KEY); } catch (e) {} }
+  function pickClass() {
+    try { var c = localStorage.getItem(CLASS_KEY); if (c != null && CLASSES.indexOf(c) >= 0) S.cls = c; } catch (e) {}
+    if (CLASSES.indexOf(S.cls) < 0) S.cls = CLASSES.length ? CLASSES[0] : "";
+  }
+  function renderSignin(error) {
+    $("main").hidden = true; $("topbar").innerHTML = "";
+    if (!ENDPOINT) { $("signin").innerHTML = '<div class="error">This copy of the instructor page has no class record endpoint. Put the script’s address under "im" in config.json and rebuild.</div>'; return; }
+    $("signin").innerHTML = '<div class="panel"><form id="signin-form" class="signin">' +
+      '<div><label for="pw">Instructor password</label><input type="password" id="pw" autocomplete="current-password" autofocus></div>' +
+      '<div><label class="check"><input type="checkbox" id="remember"> Remember on this computer</label></div>' +
+      '<div><button type="submit" class="primary" id="signin-btn" style="width:100%">Sign in</button></div></form>' +
+      '<div id="signin-error" class="error"' + (error ? "" : " hidden") + '>' + esc(error || "") + '</div></div>';
+    $("signin-form").onsubmit = function (ev) {
+      ev.preventDefault();
+      var pw = $("pw").value, remember = $("remember").checked, btn = $("signin-btn"), errEl = $("signin-error");
+      if (!pw) { errEl.textContent = "Please type the password."; errEl.hidden = false; return; }
+      btn.disabled = true; btn.textContent = "Checking…"; S.cred = pw; pickClass();
+      load(function (err) {
+        if (err) {
+          S.cred = ""; btn.disabled = false; btn.textContent = "Sign in";
+          errEl.textContent = /locked/.test(err) ? "Too many wrong passwords; the class record refuses sign-ins for a while." : (/bad token/.test(err) ? "Wrong password." : "Could not reach the class record (" + err + ").");
+          errEl.hidden = false; return;
+        }
+        storeCred(pw, remember); $("signin").innerHTML = ""; $("main").hidden = false; render();
+      });
+    };
+  }
+  function refresh(after) { S.busy = true; renderTop(); load(function (err) { S.busy = false; S.error = err || ""; render(); if (after) after(); }); }
+  function renderTop() {
+    if (!S.cred) return;
+    $("topbar").innerHTML = '<span class="caption">' + (S.busy ? "Reading the class record…" : (S.readAt ? "Read at " + clockTime(S.readAt) : "")) + '</span><button type="button" id="refresh"' + (S.busy ? " disabled" : "") + '>Refresh</button><button type="button" id="signout">Sign out</button>';
+    $("refresh").onclick = function () { refresh(); };
+    $("signout").onclick = function () { clearCred(); S.cred = ""; S.data = null; renderSignin(); };
+  }
+
+  // ---- the results, worked out here -----------------------------------------------------------------------------
+  function resultsT12() {
+    var d = S.data, M = d.market, L = M.lima, order = C.bookingOrder(L.economy, L.business), out = {};
+    groups().forEach(function (g) {
+      var a = entryOf(g, "t1a"), b = entryOf(g, "t1b"), t2 = entryOf(g, "t2"), survey = wavesOf(g) * L.wave_cost;
+      var fr = C.forecastResults(L.economy, L.business, L.forecast_prices, b ? b.value : null);
+      var r2 = C.task2Results(L.economy, L.business, t2 ? t2.value : null, { costs: M.costs, surveyCost: survey, order: order }), shares = [];
+      C.T2_CASES.forEach(function (k) { if (r2[k]) { r2[k].best = L.benchmarks[k].profit; shares.push(r2[k].profit / r2[k].best); } else shares.push(0); });
+      out[g] = { waves: wavesOf(g),
+                 t1: { rmse_eco: a ? C.rmse(a.value.eco, L.economy) : null, rmse_bus: a ? C.rmse(a.value.bus, L.business) : null, forecast: fr.rows, abs_error: fr.complete ? fr.absError : null, interval: fr.complete ? fr.interval : null, inside: fr.complete ? fr.inside : null },
+                 t2: r2, score: t2 ? shares.reduce(function (x, y) { return x + y; }, 0) / shares.length : null };
+    });
+    return out;
+  }
+  function resultsT3() {
+    var d = S.data, M = d.market, K = M.nairobi, m = C.sortedMarket(K.economy, K.business), gs = groups(), out = {};
+    var plans = function (item) { return gs.filter(function (g) { return entryOf(g, item); }).map(function (g) { var v = entryOf(g, item).value; return { g: g, qe: v.qe, qb: v.qb }; }); };
+    var r1 = plans("s5r1"), fin = plans("s5f");
+    gs.forEach(function (g) {
+      var o = { s4: null, s5r1: null, s5f: null }, e4 = entryOf(g, "s4");
+      if (e4) { var a = C.against(m, e4.value, K.s4.fastair, M.costs); o.s4 = { qe: e4.value.qe, qb: e4.value.qb, profit: a.profit, pe: a.pe, pb: a.pb, best: K.s4.best.profit, predicted: e4.value.profit, fastair: K.s4.fastair }; }
+      [["s5r1", r1], ["s5f", fin]].forEach(function (it) {
+        var e = entryOf(g, it[0]);
+        if (!e) return;
+        var avg = C.fieldAverage(m, e.value, it[1].filter(function (p) { return p.g !== g; }), M.costs);
+        o[it[0]] = { qe: e.value.qe, qb: e.value.qb, profit: avg.profit, pe: avg.pe, pb: avg.pb, matches: avg.matches, predicted: e.value.profit };
+      });
+      out[g] = o;
+    });
+    return out;
+  }
+  function release(key, results, button) {
+    button.disabled = true;
+    post({ action: "release", key: key, results: results }).then(function (j) {
+      S.msg = j && j.ok ? (results ? "Released to " + j.n + " groups." : "Withdrawn: the groups no longer see these results.") : "Could not release: " + ((j && j.error) || "no answer");
+      refresh();
+    }).catch(function (err) { S.msg = "Could not release: " + String(err && err.message || err); render(); });
+  }
+
+  // ---- the views ---------------------------------------------------------------------------------------------------
+  function renderClassBar() {
+    var d = S.data, f = d.flags, now = [];
+    if (f.t12_open) now.push("Tasks 1 and 2 open"); if (f.r1_open) now.push("Round 1 open"); if (f.t3_open) now.push("Task 3 open");
+    $("class-bar").innerHTML = '<div class="class-bar"><div><label for="class-pick">Class</label><select id="class-pick">' + CLASSES.map(function (c) { return '<option' + (c === S.cls ? " selected" : "") + '>' + esc(c) + '</option>'; }).join("") + '</select></div>' +
+      '<div>' + groups().length + ' groups. Now: ' + (now.length ? esc(now.join(", ")) : "nothing is open") + '. Market: ' + d.market.n + ' passengers, ' + d.market.lima.waves.length + ' teams’ waves' + (/example/i.test(d.market.note || "") ? ' <b>(the made-up example market)</b>' : "") + '.</div>' +
+      '<div><a class="button" target="_blank" rel="noopener" href="' + esc(APP_URL + "/im.html?class=" + encodeURIComponent(S.cls)) + '">Open the students’ page</a></div></div>' +
+      (S.msg ? '<div class="info" style="margin-bottom:0">' + esc(S.msg) + '</div>' : "");
+    $("class-pick").onchange = function () { S.cls = this.value; S.msg = ""; try { localStorage.setItem(CLASS_KEY, S.cls); } catch (e) {} refresh(); };
+  }
+  function renderTimes() {
+    var sc = S.data.schedule || {};
+    $("view-times").innerHTML = '<div class="panel"><h2 style="margin-top:0">The class’s times</h2><p class="caption">In this computer’s time zone. The script opens and closes everything by these times; nothing needs pressing during the week. A time left empty never arrives.</p>' +
+      '<div class="times-form">' + TIMES.map(function (t) { return '<div><label for="time-' + t[0] + '">' + esc(t[1]) + '</label><input type="datetime-local" id="time-' + t[0] + '" value="' + localInput(sc[t[0]]) + '"></div>'; }).join("") + '</div>' +
+      '<div class="row" style="margin-top:12px"><button type="button" class="primary" id="times-save">Save the times</button><span class="caption">Link for the groups: ' + esc(APP_URL + "/im.html?class=" + S.cls) + '</span></div></div>';
+    $("times-save").onclick = function () {
+      var schedule = {}, last = -Infinity, okOrder = true;
+      TIMES.forEach(function (t) { var v = $("time-" + t[0]).value; if (v) { schedule[t[0]] = new Date(v).toISOString(); var ms = new Date(v).getTime(); if (ms < last) okOrder = false; last = ms; } });
+      if (!okOrder && !window.confirm("These times are not in order (each should be no earlier than the one before). Save them anyway?")) return;
+      this.disabled = true;
+      post({ action: "schedule", schedule: schedule }).then(function (j) { S.msg = j && j.ok ? "Times saved." : "Could not save the times: " + ((j && j.error) || "no answer"); refresh(); }).catch(function (err) { S.msg = "Could not save the times: " + String(err && err.message || err); render(); });
+    };
+  }
+  function renderAnswers() {
+    var gs = groups();
+    $("view-answers").innerHTML = '<div class="wide"><table class="grid answers"><thead><tr><th>Group</th>' + ITEMS.map(function (i) { return '<th>' + i[1] + '</th>'; }).join("") + '<th class="num">Waves bought</th><th></th></tr></thead><tbody>' +
+      gs.map(function (g) {
+        return '<tr><td>' + esc(g) + '</td>' + ITEMS.map(function (i) { var e = entryOf(g, i[0]); return e ? '<td class="yes">' + esc(clockTime(e.ts)) + '</td>' : '<td class="no">–</td>'; }).join("") +
+          '<td class="num">' + wavesOf(g) + '</td><td>' + (wavesOf(g) ? '<button type="button" class="small" data-reopen="' + esc(g) + '">Take the waves back</button>' : "") + '</td></tr>';
+      }).join("") + '</tbody></table></div>' +
+      '<div class="row" style="margin-top:10px"><button type="button" id="answers-csv">Download every answer (CSV)</button><span class="caption">The last answer each group saved; predictions are left out of this file.</span></div>' +
+      '<p class="caption">"Take the waves back" deletes a group’s extra waves (and their cost) and reopens its Task 1, for a group that bought by mistake.</p>';
+    $("answers-csv").onclick = function () {
+      var rows = [];
+      gs.forEach(function (g) { ITEMS.forEach(function (i) { var e = entryOf(g, i[0]); if (e && i[0] !== "t1a") rows.push([S.cls, g, i[0], new Date(e.ts * 1000).toISOString(), JSON.stringify(e.value)]); }); });
+      download("im_answers_" + S.cls + ".csv", C.toCsv(["class", "group", "item", "saved", "value"], rows));
+    };
+    Array.prototype.forEach.call(document.querySelectorAll("button[data-reopen]"), function (b) {
+      b.onclick = function () {
+        var g = b.getAttribute("data-reopen");
+        if (!window.confirm("Delete " + g + "’s extra survey waves and reopen its Task 1?")) return;
+        post({ action: "reopen", group: g }).then(function () { S.msg = g + ": waves taken back."; refresh(); });
+      };
+    });
+  }
+  function pctText(x) { return x == null || isNaN(x) ? "–" : fmt(100 * x, 1) + "%"; }
+  function renderT12() {
+    var d = S.data, R = resultsT12(), gs = groups(), L = d.market.lima, released = !!(d.released && d.released.t12);
+    var bench = CASES.map(function (c) { var b = L.benchmarks[c[0]]; return '<li>' + c[1] + ': ' + (b.q !== undefined ? fmt(b.q) + " seats at " + money(b.p) : fmt(b.qe) + " economy at " + money(b.pe) + ", " + fmt(b.qb) + " business at " + money(b.pb)) + ', profit ' + money(b.profit) + '</li>'; }).join("");
+    $("view-t12").innerHTML = '<div class="panel shaded"><b>' + (released ? "These results are released: each group sees its own." : "Not released: the groups see nothing yet.") + '</b> ' +
+      '<div class="row" style="margin-top:8px"><button type="button" class="primary" id="t12-release">' + (released ? "Release again (after a change)" : "Release to the groups") + '</button>' + (released ? '<button type="button" id="t12-withdraw">Withdraw</button>' : "") + '<button type="button" id="t12-csv">Download (CSV)</button></div></div>' +
+      '<details class="panel"><summary>The best plans on the true valuations</summary><ul>' + bench + '</ul></details>' +
+      '<h2>Task 2: share of the best possible profit</h2><div class="wide"><table class="grid results"><thead><tr><th>Group</th>' + CASES.map(function (c) { return '<th class="num">' + c[1] + '</th>'; }).join("") + '<th class="num">Average</th><th class="num">Waves</th><th class="num">Unsold seats (economy, business) in the mixed case</th></tr></thead><tbody>' +
+      gs.map(function (g) {
+        var r = R[g];
+        return '<tr><td>' + esc(g) + '</td>' + CASES.map(function (c) { var x = r.t2[c[0]]; return '<td class="num">' + (x ? pctText(x.profit / x.best) : "–") + '</td>'; }).join("") + '<td class="num share">' + pctText(r.score) + '</td><td class="num">' + r.waves + '</td><td class="num">' + (r.t2.mixed ? r.t2.mixed.unsoldE + ", " + r.t2.mixed.unsoldB : "–") + '</td></tr>';
+      }).join("") + '</tbody></table></div>' +
+      '<h2>Task 1</h2><div class="wide"><table class="grid results"><thead><tr><th>Group</th><th class="num">Error of predictions, economy</th><th class="num">Error of predictions, business</th><th class="num">Forecast: total miss of the best guesses</th><th class="num">Forecast: range score (lower is better)</th><th class="num">True numbers inside the range</th></tr></thead><tbody>' +
+      gs.map(function (g) {
+        var t = R[g].t1;
+        return '<tr><td>' + esc(g) + '</td><td class="num">' + (t.rmse_eco == null ? "–" : fmt(t.rmse_eco, 1)) + '</td><td class="num">' + (t.rmse_bus == null ? "–" : fmt(t.rmse_bus, 1)) + '</td><td class="num">' + (t.abs_error == null ? "–" : fmt(t.abs_error)) + '</td><td class="num">' + (t.interval == null ? "–" : fmt(t.interval)) + '</td><td class="num">' + (t.inside == null ? "–" : t.inside + " of " + t.forecast.length) + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
+    $("t12-release").onclick = function () {
+      var payload = {};
+      gs.forEach(function (g) { payload[g] = { t1: { rmse_eco: R[g].t1.rmse_eco, rmse_bus: R[g].t1.rmse_bus, forecast: R[g].t1.forecast }, t2: R[g].t2 }; });
+      if (window.confirm("Show each group its own results for Tasks 1 and 2 now?")) release("t12", payload, this);
+    };
+    if ($("t12-withdraw")) $("t12-withdraw").onclick = function () { release("t12", null, this); };
+    $("t12-csv").onclick = function () {
+      var head = ["group", "waves", "rmse_economy", "rmse_business", "forecast_abs_error", "forecast_range_score", "forecast_inside"], rows;
+      CASES.forEach(function (c) { head = head.concat([c[0] + "_profit", c[0] + "_share", c[0] + "_predicted", c[0] + "_unsold_economy", c[0] + "_unsold_business"]); });
+      rows = gs.map(function (g) {
+        var r = R[g], row = [g, r.waves, r.t1.rmse_eco, r.t1.rmse_bus, r.t1.abs_error, r.t1.interval, r.t1.inside];
+        CASES.forEach(function (c) { var x = r.t2[c[0]]; row = row.concat(x ? [x.profit, x.profit / x.best, x.predicted, x.unsoldE, x.unsoldB] : ["", "", "", "", ""]); });
+        return row.concat([r.score]);
+      });
+      download("im_results_tasks_1_2_" + S.cls + ".csv", C.toCsv(head.concat(["task2_average_share"]), rows));
+    };
+  }
+  function renderT3() {
+    var d = S.data, R = resultsT3(), gs = groups(), K = d.market.nairobi, released = !!(d.released && d.released["final"]);
+    var cell = function (x, withShare) { return x ? '<td class="num">' + fmt(x.qe) + ' + ' + fmt(x.qb) + '</td><td class="num">' + money(x.profit) + '</td>' + (withShare ? '<td class="num share">' + pctText(x.profit / x.best) + '</td>' : '<td class="num">' + (x.matches || 0) + '</td>') : '<td class="num">–</td><td class="num">–</td><td class="num">–</td>'; };
+    $("view-t3").innerHTML = '<div class="panel shaded"><b>' + (released ? "The final results are released: each group sees its Scenario 4 result and the final round of Scenario 5." : "Not released. Round 1 of Scenario 5 shows itself to the groups at the time set; Scenario 4 and the final round wait for this button.") + '</b> ' +
+      '<div class="row" style="margin-top:8px"><button type="button" class="primary" id="t3-release">' + (released ? "Release again (after a change)" : "Release the final results") + '</button>' + (released ? '<button type="button" id="t3-withdraw">Withdraw</button>' : "") + '<button type="button" id="t3-csv">Download (CSV)</button></div></div>' +
+      '<details class="panel"><summary>Scenario 4 on the true valuations</summary><p>Fastair offers ' + fmt(K.s4.fastair.qe) + ' economy seats. Bigjet’s best reply: ' + fmt(K.s4.best.qe) + ' economy and ' + fmt(K.s4.best.qb) + ' business seats, profit ' + money(K.s4.best.profit) + '.</p></details>' +
+      '<div class="wide"><table class="grid results"><thead><tr><th rowspan="2">Group</th><th colspan="3">Scenario 4</th><th colspan="3">Scenario 5, Round 1</th><th colspan="3">Scenario 5, final round</th></tr>' +
+      '<tr><th class="num">Economy + business seats</th><th class="num">Profit</th><th class="num">Share of the best reply</th><th class="num">Seats</th><th class="num">Average profit</th><th class="num">Matches</th><th class="num">Seats</th><th class="num">Average profit</th><th class="num">Matches</th></tr></thead><tbody>' +
+      gs.map(function (g) { var r = R[g]; return '<tr><td>' + esc(g) + '</td>' + cell(r.s4, true) + cell(r.s5r1) + cell(r.s5f) + '</tr>'; }).join("") + '</tbody></table></div>';
+    $("t3-release").onclick = function () {
+      var payload = {};
+      gs.forEach(function (g) { payload[g] = { s4: R[g].s4 }; });
+      if (window.confirm("Show each group its Scenario 4 result and the final round of Scenario 5 now?")) release("final", payload, this);
+    };
+    if ($("t3-withdraw")) $("t3-withdraw").onclick = function () { release("final", null, this); };
+    $("t3-csv").onclick = function () {
+      var rows = gs.map(function (g) {
+        var r = R[g], row = [g];
+        [r.s4, r.s5r1, r.s5f].forEach(function (x, k) { row = row.concat(x ? [x.qe, x.qb, x.profit, x.predicted, k === 0 ? x.profit / x.best : x.matches] : ["", "", "", "", ""]); });
+        return row;
+      });
+      download("im_results_task_3_" + S.cls + ".csv", C.toCsv(["group", "s4_economy", "s4_business", "s4_profit", "s4_predicted", "s4_share", "r1_economy", "r1_business", "r1_average_profit", "r1_predicted", "r1_matches", "final_economy", "final_business", "final_average_profit", "final_predicted", "final_matches"], rows));
+    };
+  }
+  function render() {
+    renderTop();
+    if (!S.data) return;
+    $("footer-status").textContent = (S.readAt ? "Class record read at " + clockTime(S.readAt) : "") + (S.error ? " · " + S.error : "") + " · script version " + (S.version || "unknown");
+    renderClassBar();
+    VIEWS.forEach(function (v) { $("view-" + v).hidden = v !== S.view; });
+    Array.prototype.forEach.call($("views").querySelectorAll("button"), function (b) { b.classList.toggle("active", b.getAttribute("data-view") === S.view); });
+    if (S.view === "times") renderTimes(); else if (S.view === "answers") renderAnswers(); else if (S.view === "t12") renderT12(); else renderT3();
+  }
+  function init() {
+    Array.prototype.forEach.call($("views").querySelectorAll("button"), function (b) { b.onclick = function () { S.view = b.getAttribute("data-view"); S.msg = ""; render(); }; });
+    var cred = storedCred();
+    if (!cred || !ENDPOINT) { renderSignin(); return; }
+    S.cred = cred; pickClass();
+    load(function (err) { if (err) { S.cred = ""; renderSignin(/bad token|locked/.test(err) ? "" : "Could not reach the class record (" + err + ")."); return; } $("main").hidden = false; render(); });
+  }
+  init();
+})();
+
+</script>
+
+</body>
+</html>

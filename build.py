@@ -4,6 +4,8 @@
     docs/calculator.html          the exam calculator: the class page in calculator mode (no record, nothing stored)
     docs/pricing.html             the Pricing Laboratory (students), on its own script ("pricing" in the config)
     docs/pricing_instructor.html  its instructor page
+    docs/im.html                  the Integrated Module app (students), on its own script ("im" in the config)
+    docs/im_instructor.html       its instructor page
     docs/competition.html             the Competition Laboratory (students and projector): the seats game, on the
                                       pricing script ("pricing" in the config)
     docs/competition_instructor.html  its instructor page
@@ -30,6 +32,9 @@ PAGES = {   # output name: (shell, extra style sheets, scripts in order, config 
     # the Competition Laboratory: the seats game, kept by the pricing script (same endpoint, same tokens, same groups)
     "competition.html": ("competition.html", ["pricing.css", "competition.css"], ("pricing_core.js", "competition_core.js", "qr.js", "competition.js"), ("endpoint", "token", "classes"), "pricing", "COMPETITIONLAB_CONFIG"),
     "competition_instructor.html": ("competition_instructor.html", ["instructor.css", "pricing.css", "competition.css"], ("pricing_core.js", "competition_core.js", "qr.js", "competition_instructor.js"), ("endpoint", "app_url", "classes"), "pricing", "COMPETITIONLAB_CONFIG"),
+    # the Integrated Module app (Bigjet vs. Fastair): its own script ("im" in the config) and its own class codes
+    "im.html": ("im.html", ["pricing.css", "im.css"], ("im_core.js", "im.js"), ("endpoint", "token", "classes"), "im", "IM_CONFIG"),
+    "im_instructor.html": ("im_instructor.html", ["instructor.css", "pricing.css", "im.css"], ("im_core.js", "im_task3.js", "im_instructor.js"), ("endpoint", "app_url", "classes"), "im", "IM_CONFIG"),
 }
 FIXED = {"calculator.html": {"calculator": True}}
 SHARED = ("classes", "app_url")   # top-level keys that every section's pages may use
@@ -49,7 +54,7 @@ def main():
     cfg_all = json.load(open(cfg_path)) if cfg_path else {}
     out_dir = os.path.dirname(os.path.abspath(out_path))
     os.makedirs(out_dir, exist_ok=True)
-    secrets = [v for v in (cfg_all.get("admin_token"), (cfg_all.get("pricing") or {}).get("admin_token")) if v]
+    secrets = [v for v in (cfg_all.get("admin_token"), (cfg_all.get("pricing") or {}).get("admin_token"), (cfg_all.get("im") or {}).get("admin_token")) if v]
     for name, (shell, styles, scripts, keys, section, global_name) in PAGES.items():
         source = (cfg_all.get(section) or {}) if section else cfg_all
         cfg = {k: source[k] for k in keys if k in source}
