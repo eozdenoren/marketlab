@@ -155,23 +155,94 @@ var IMCore = (function () {
     });
     return errs;
   }
-  // Part A: the uploaded file. Three columns (observation, economy_valuation, business_valuation), one row per
-  // passenger 1..n, in any order; a header row is allowed. Returns {ok, eco: [n], bus: [n], errors: [...]}.
-  function parsePredictions(text, n) {
-    var lines = String(text || "").replace(/^﻿/, "").split(/\r\n|\n|\r/).filter(function (l) { return l.trim() !== ""; });
-    var eco = [], bus = [], seen = 0, errors = [];
-    lines.forEach(function (line, k) {
-      var cells = line.split(/[,;\t]/).map(function (s) { return s.trim().replace(/^"|"$/g, ""); });
-      if (k === 0 && isNaN(Number(cells[0]))) return;                                  // the header
-      if (errors.length >= 5) return;
-      var id = Number(cells[0]), ev = Number(cells[1]), bv = Number(cells[2]);
-      if (cells.length < 3 || cells[1] === "" || cells[2] === "" || isNaN(id) || isNaN(ev) || isNaN(bv)) { errors.push("Line " + (k + 1) + " does not have a passenger number and two valuations."); return; }
-      if (id !== Math.round(id) || id < 1 || id > n) { errors.push("Line " + (k + 1) + ": the observation must be a passenger number from 1 to " + n + "."); return; }
-      if (eco[id - 1] !== undefined) { errors.push("Passenger " + id + " appears twice."); return; }
-      eco[id - 1] = ev; bus[id - 1] = bv; seen++;
+  // Part A: the uploaded file, read strictly. Nothing is guessed: a file that could be read in two ways is refused.
+  //   - The first line names the columns. The three that are needed are found by name, in any order; other columns
+  //     are ignored. Cells are separated by commas, or by semicolons or tabs (then a comma inside a cell is a
+  //     decimal comma, as spreadsheets write it in many countries).
+  //   - One row per passenger 1..n, in any order, each passenger once.
+  //   - A valuation is a plain number: 1047.5 (or 1047,5 where commas are decimals). No currency signs, no
+  //     thousands separators, no blanks, no NA.
+  // ref, if given, holds the averages of the team's own survey replies {eco, bus}: predictions ten times larger or
+  // smaller than those on average mean the numbers were not read as intended (a thousands separator, usually).
+  // Returns {ok, eco: [n], bus: [n], errors: [...], warnings: [...], summary: {...}}.
+  var PRED_COLUMNS = ["observation", "economy_valuation", "business_valuation"];
+  function splitCells(line, sep) {
+    var cells = [], cur = "", quoted = false;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line.charAt(i);
+      if (quoted) {
+        if (ch === '"') { if (line.charAt(i + 1) === '"') { cur += '"'; i++; } else quoted = false; }
+        else cur += ch;
+      } else if (ch === '"' && cur.trim() === "") { quoted = true; cur = ""; }
+      else if (ch === sep) { cells.push(cur.trim()); cur = ""; }
+      else cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+  function plainNumber(cell, commaIsDecimal) {
+    if (/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(cell)) return Number(cell);
+    if (commaIsDecimal && /^-?\d+,\d+$/.test(cell)) return Number(cell.replace(",", "."));
+    return NaN;
+  }
+  function parsePredictions(text, n, ref) {
+    var out = { ok: false, eco: [], bus: [], errors: [], warnings: [], summary: null };
+    text = String(text || "").replace(/^﻿/, "");
+    if (/^PK\u0003\u0004/.test(text)) { out.errors.push("This is an Excel workbook. In Excel choose Save As, pick the format CSV, and upload that file."); return out; }
+    if (text.indexOf("\u0000") >= 0) { out.errors.push("This file is not plain text. Save it as CSV (comma-separated values) and upload that file."); return out; }
+    var lines = text.split(/\r\n|\n|\r/).filter(function (l) { return l.trim() !== ""; });
+    if (!lines.length) { out.errors.push("The file is empty."); return out; }
+    var sep = lines[0].indexOf("\t") >= 0 ? "\t" : (lines[0].indexOf(";") >= 0 ? ";" : ","), commaIsDecimal = sep !== ",";
+    var header = splitCells(lines[0], sep).map(function (h) { return h.toLowerCase(); });
+    var at = PRED_COLUMNS.map(function (name) { return header.indexOf(name); });
+    var missing = PRED_COLUMNS.filter(function (name, k) { return at[k] < 0; });
+    if (missing.length) {
+      out.errors.push("The first line of the file must name the columns observation, economy_valuation and business_valuation. Not found: " + missing.join(", ") + ". The first line of your file is: " + lines[0].slice(0, 120));
+      return out;
+    }
+    if (PRED_COLUMNS.some(function (name) { return header.indexOf(name) !== header.lastIndexOf(name); })) { out.errors.push("A column name appears twice in the first line of the file."); return out; }
+    var problems = [], lineOf = {}, usedComma = false, usedPoint = false;
+    function problem(msg) { problems.push(msg); }
+    for (var k = 1; k < lines.length; k++) {
+      var cells = splitCells(lines[k], sep), where = "Line " + (k + 1);
+      if (cells.length !== header.length) { problem(where + " has " + cells.length + " cells; the first line has " + header.length + "."); continue; }
+      var raw = at.map(function (j) { return cells[j]; }), vals = raw.map(function (c) { return plainNumber(c, commaIsDecimal); }), bad = false;
+      for (var c = 0; c < 3; c++) {
+        if (isNaN(vals[c])) {
+          problem(where + ": " + (raw[c] === "" ? "the " + PRED_COLUMNS[c] + " is empty." : "“" + raw[c].slice(0, 30) + "” is not a plain number. Write 1047 or 1047.5, without currency signs or thousands separators."));
+          bad = true; break;
+        }
+        if (c > 0) { if (raw[c].indexOf(",") >= 0) usedComma = true; if (raw[c].indexOf(".") >= 0) usedPoint = true; }
+      }
+      if (bad) continue;
+      var id = vals[0];
+      if (id !== Math.round(id) || id < 1 || id > n) { problem(where + ": the observation must be a passenger number from 1 to " + n + "."); continue; }
+      if (lineOf[id]) { problem("Passenger " + id + " appears twice (lines " + lineOf[id] + " and " + (k + 1) + ")."); continue; }
+      lineOf[id] = k + 1; out.eco[id - 1] = vals[1]; out.bus[id - 1] = vals[2];
+    }
+    if (!problems.length && usedComma && usedPoint) problem("The file writes decimals both with commas and with points. Use one of the two throughout.");
+    if (!problems.length) {
+      var absent = [];
+      for (var i = 1; i <= n; i++) if (!lineOf[i]) absent.push(i);
+      if (absent.length) problem("The file has predictions for " + (n - absent.length) + " passengers; it needs all " + n + ". Missing, for example: passenger " + absent.slice(0, 5).join(", ") + ".");
+    }
+    if (problems.length) { out.errors = problems.slice(0, 5); if (problems.length > 5) out.errors.push("And " + (problems.length - 5) + " more of the same kind."); return out; }
+    function stats(list) { var sum = 0, lo = Infinity, hi = -Infinity; list.forEach(function (v) { sum += v; if (v < lo) lo = v; if (v > hi) hi = v; }); return { mean: sum / list.length, min: lo, max: hi }; }
+    var below = 0, notPositive = 0;
+    for (var j = 0; j < n; j++) { if (out.bus[j] < out.eco[j]) below++; if (out.eco[j] <= 0) notPositive++; if (out.bus[j] <= 0) notPositive++; }
+    var se = stats(out.eco), sb = stats(out.bus);
+    if (below > n / 2) out.errors.push("For " + below + " of the " + n + " passengers the business valuation is below the economy valuation. Check that the two columns have not been exchanged.");
+    if (ref) [["eco", se, "economy"], ["bus", sb, "business"]].forEach(function (it) {
+      var r = ref[it[0]];
+      if (r > 0 && (it[1].mean < r / 10 || it[1].mean > r * 10)) out.errors.push("Your predicted " + it[2] + " valuations average " + fmt(it[1].mean, it[1].mean < 100 ? 2 : 0) + ", but the " + it[2] + " valuations in your survey average " + fmt(r) + ". The numbers were probably not read as you intend: check the file for thousands separators.");
     });
-    if (!errors.length && seen !== n) errors.push("The file has predictions for " + seen + " passengers; it needs all " + n + ".");
-    return { ok: !errors.length, eco: eco, bus: bus, errors: errors };
+    if (out.errors.length) return out;
+    if (below) out.warnings.push("For " + below + " passenger" + (below === 1 ? "" : "s") + " your business valuation is below your economy valuation. Every passenger values a business-class seat more than an economy seat.");
+    if (notPositive) out.warnings.push(notPositive + " of your predicted valuations " + (notPositive === 1 ? "is" : "are") + " zero or negative.");
+    out.summary = { rows: n, eco: se, bus: sb, first: [0, 1, 2].filter(function (i) { return i < n; }).map(function (i) { return [i + 1, out.eco[i], out.bus[i]]; }),
+                    ignored: header.filter(function (h) { return PRED_COLUMNS.indexOf(h) < 0 && h !== ""; }), decimalComma: usedComma };
+    out.ok = true;
+    return out;
   }
   function csvCell(v) { var s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function toCsv(header, rows) { return [header].concat(rows).map(function (r) { return r.map(csvCell).join(","); }).join("\n") + "\n"; }
@@ -179,6 +250,6 @@ var IMCore = (function () {
   return { COSTS: COSTS, T2_CASES: T2_CASES, esc: esc, fmt: fmt, money: money, costs: costs, seatCost: seatCost, spaceUsed: spaceUsed, loanerCost: loanerCost,
            bookingOrder: bookingOrder, book: book, realised: realised, planOf: planOf, task2Results: task2Results,
            rmse: rmse, countAtLeast: countAtLeast, intervalScore: intervalScore, forecastResults: forecastResults,
-           isWhole: isWhole, isPrice: isPrice, checkPlan: checkPlan, checkForecast: checkForecast, parsePredictions: parsePredictions, toCsv: toCsv };
+           isWhole: isWhole, isPrice: isPrice, checkPlan: checkPlan, checkForecast: checkForecast, PRED_COLUMNS: PRED_COLUMNS, parsePredictions: parsePredictions, toCsv: toCsv };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = IMCore;

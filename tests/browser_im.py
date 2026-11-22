@@ -134,13 +134,37 @@ def main():
             check(len(passengers) == M["n"] + 1 and "economy" not in passengers[0], "lima_passengers.csv: every passenger, no valuations")
             pg.screenshot(path=os.path.join(OUT, "02_lima_open.png"), full_page=True)
 
-            # Task 1 Part A: a broken file, then a good one
-            bad = os.path.join(dist, "bad.csv"); open(bad, "w").write("observation,economy_valuation,business_valuation\n1,900,2000\n2,900\n")
+            # Task 1 Part A: the template; a broken file and one with the columns exchanged are refused; a good file is shown, then saved on confirmation
+            with pg.expect_download() as dl:
+                pg.click("#dl-template")
+            tpl = open(dl.value.path()).read().strip().split("\n")
+            check(dl.value.suggested_filename == "lima_predictions_template.csv" and tpl[0] == "observation,economy_valuation,business_valuation" and len(tpl) == M["n"] + 1 and tpl[1] == "1,," and tpl[-1] == "%d,," % M["n"],
+                  "the template: the three column names and every passenger number")
+            head = "observation,economy_valuation,business_valuation\n"
+            bad = os.path.join(dist, "bad.csv"); open(bad, "w").write(head + "1,900,2000\n2,900\n")
             pg.set_input_files("#t1a-file", bad); pg.wait_for_selector("#tab-lima .problem")
-            check("does not have a passenger number and two valuations" in pg.inner_text("#tab-lima"), "a broken predictions file is refused with the reason")
-            good = os.path.join(dist, "good.csv")
-            open(good, "w").write("observation,economy_valuation,business_valuation\n" + "".join("%d,%d,%d\n" % (i + 1, L["economy"][i] + 10, L["business"][i] - 20) for i in range(M["n"])))
-            pg.set_input_files("#t1a-file", good); pg.wait_for_function("document.getElementById('tab-lima').innerText.indexOf('Received predictions for %d passengers') >= 0" % M["n"])
+            check("Nothing was saved" in pg.inner_text("#tab-lima") and "Line 3 has 2 cells" in pg.inner_text("#tab-lima"), "a broken predictions file is refused with the reason")
+            swapped = os.path.join(dist, "swapped.csv")
+            open(swapped, "w").write(head + "".join("%d,%d,%d\n" % (i + 1, L["business"][i], L["economy"][i]) for i in range(M["n"])))
+            pg.set_input_files("#t1a-file", swapped); pg.wait_for_function("document.getElementById('tab-lima').innerText.indexOf('exchanged') >= 0")
+            thousands = os.path.join(dist, "thousands.csv")
+            open(thousands, "w").write(head.replace(",", ";") + "".join("%d;%.3f;%.3f\n" % (i + 1, L["economy"][i] / 1000, L["business"][i] / 1000) for i in range(M["n"])))
+            pg.set_input_files("#t1a-file", thousands); pg.wait_for_function("document.getElementById('tab-lima').innerText.indexOf('thousands separators') >= 0")
+            check("No predictions saved yet" in pg.inner_text("#tab-lima") and pg.locator("#t1a-confirm").count() == 0, "exchanged columns and numbers a thousand times too small are refused, and nothing is saved")
+            good = os.path.join(dist, "good.csv")     # as a spreadsheet writes it where decimals take a comma, with an extra column
+            open(good, "w").write("observation;business_valuation;economy_valuation;note\n" + "".join("%d;%d,5;%d,25;x\n" % (i + 1, L["business"][i] - 20, L["economy"][i] + 10) for i in range(M["n"])))
+            pg.set_input_files("#t1a-file", good); pg.wait_for_selector("#t1a-confirm")
+            text = pg.inner_text("#tab-lima")
+            mean_e = sum(L["economy"]) / M["n"] + 10.25
+            check("Nothing is saved yet" in text and "good.csv" in text and dollars(mean_e) in text and "For comparison, your survey replies" in text and "decimal commas" in text and "ignored: note" in text and "No predictions saved yet" in text,
+                  "a good file is shown before it is saved: its average (%s), the survey's figures beside it, what was ignored" % dollars(mean_e))
+            check("Passenger 1: economy %s, business %s." % ("{:,.2f}".format(L["economy"][0] + 10.25), "{:,.2f}".format(L["business"][0] - 19.5)) in text, "the first passengers as the app read them")
+            pg.click("#t1a-discard"); check(pg.locator("#t1a-confirm").count() == 0 and pg.locator("#t1a-file").count() == 1 and "No predictions saved yet" in pg.inner_text("#tab-lima"), "a file can be discarded: nothing is saved")
+            pg.set_input_files("#t1a-file", good); pg.wait_for_selector("#t1a-confirm"); pg.click("#t1a-confirm")
+            pg.wait_for_function("document.getElementById('tab-lima').innerText.indexOf('Saved: predictions for %d passengers') >= 0" % M["n"])
+            check("What was saved (from good.csv)" in pg.inner_text("#tab-lima") and pg.locator("#t1a-confirm").count() == 0, "after saving, the page keeps the summary of what was saved")
+            pg.reload(); pg.wait_for_selector("#dl-survey")
+            check("Saved: predictions for %d passengers" % M["n"] in pg.inner_text("#tab-lima") and "What was saved (from good.csv)" in pg.inner_text("#tab-lima"), "the summary is still there after a reload")
             # Part B: a best guess outside its range is refused, then saved
             for cls, key in (("eco", "economy"), ("bus", "business")):
                 for k in range(len(L["forecast_prices"][key])):

@@ -32,3 +32,9 @@ table.grid.answers td, table.grid.answers th { white-space: nowrap; }
 .signin { display: grid; grid-template-columns: 3fr 2fr 1.2fr; gap: 12px; align-items: end; max-width: 760px; }
 label.check { display: flex; gap: 8px; align-items: center; margin: 0; }
 table.grid.results td:first-child, table.grid.results th:first-child { white-space: nowrap; }
+ul.format { margin: 6px 0; padding-left: 22px; } ul.format li { margin: 3px 0; }
+.task code { background: var(--panel); padding: 1px 4px; border-radius: 4px; font-size: 0.9em; }
+pre.example { background: var(--panel); border-radius: var(--radius); padding: 8px 12px; margin: 6px 0; font-size: 0.86rem; overflow-x: auto; }
+.preview { border: 1px solid var(--primary); border-radius: var(--radius); padding: 8px 14px 12px; margin: 10px 0; background: #f7fafe; }
+.task .warn { color: #8a5a00; font-size: 0.92rem; margin: 6px 0; }
+table.grid.summary { width: auto; } table.grid.summary tr.ref td { color: var(--muted); }

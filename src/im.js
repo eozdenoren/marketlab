@@ -168,7 +168,7 @@
       var candidate = { number: n, names: names, pin: pin };
       var finish = function (j) {
         if (!candidate.names && j && j.names) candidate.names = j.names;
-        S.group = candidate; S.editingGroup = false; S.lima = null; S.nairobi = null; S.field = {}; S.touched = {}; S.draft = {}; S.msg = {}; S.stateJson = "";
+        S.group = candidate; S.editingGroup = false; S.lima = null; S.nairobi = null; S.field = {}; S.touched = {}; S.draft = {}; S.msg = {}; S.pending = null; S.stateJson = "";
         saveLocal();
         if (j && j.state) { setState(j.state); render(); needData(); } else { render(); loadState(); }
         schedulePoll();
@@ -236,14 +236,15 @@
   function input(id, value, disabled, placeholder) {
     return '<input type="text" inputmode="decimal" id="' + id + '" value="' + esc(value == null ? "" : value) + '"' + (disabled ? " disabled" : "") + (placeholder ? ' placeholder="' + esc(placeholder) + '"' : "") + ' autocomplete="off">';
   }
-  function save(item, value, key) {
+  function save(item, value, key, done) {
     S.busy[key] = true; S.msg[key] = null; render();
     post("save", { item: item, value: value }).then(function (j) {
       S.busy[key] = false;
       if (j && j.state) { if (j.ok) S.touched[item] = false; setState(j.state); }
+      if (done) done(!!(j && j.ok));
       S.msg[key] = j && j.ok ? { ok: item === "t1a" || item === "t1b" ? "Saved. You can change it until the deadline, or until you buy a survey wave." : "Saved. You can change it until the deadline." } : { errors: [errorText(j && j.error)] };
       render();
-    }).catch(function (err) { S.busy[key] = false; S.msg[key] = { errors: ["Could not reach the class record (" + String(err && err.message || err) + "). Your answer is not saved; try again."] }; render(); });
+    }).catch(function (err) { S.busy[key] = false; if (done) done(false); S.msg[key] = { errors: ["Could not reach the class record (" + String(err && err.message || err) + "). Your answer is not saved; try again."] }; render(); });
   }
 
   // ---- Lima: data, Task 1, the waves, Task 2 ---------------------------------------------------------------------
@@ -255,6 +256,52 @@
   function passengersCsv() {
     return C.toCsv(["observation"].concat(S.lima.columns.map(function (c) { return COLUMN_NAMES[c] || c; })), S.lima.passengers.map(function (r, i) { return [i + 1].concat(r); }));
   }
+  function templateCsv() {      // the first line and the passenger numbers; semicolons where spreadsheets expect them (decimal commas)
+    var sep = (1.5).toLocaleString().indexOf(",") >= 0 ? ";" : ",", lines = [C.PRED_COLUMNS.join(sep)];
+    for (var i = 1; i <= S.state.n; i++) lines.push(i + sep + sep);
+    return lines.join("\n") + "\n";
+  }
+  function surveyAverages() {
+    var sv = S.lima && S.lima.survey;
+    if (!sv || !sv.length) return null;
+    var e = 0, b = 0; sv.forEach(function (r) { e += r.economy; b += r.business; });
+    return { eco: e / sv.length, bus: b / sv.length };
+  }
+  function t1aKey() { return "im:" + S.classCode + ":" + groupKey() + ":t1a"; }
+  function plainNum(x) { return fmt(x, x === Math.round(x) ? 0 : 2); }
+  function summaryHtml(sm) {
+    var sv = S.lima && S.lima.survey && S.lima.survey.length ? S.lima.survey : null;
+    var stat = function (list) { var t = 0, lo = Infinity, hi = -Infinity; list.forEach(function (v) { t += v; lo = Math.min(lo, v); hi = Math.max(hi, v); }); return { mean: t / list.length, min: lo, max: hi }; };
+    var line = function (label, count, a, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : "") + '><td>' + label + '</td><td class="num">' + count + '</td><td class="num">' + money(a.mean) + '</td><td class="num">' + money(a.min) + '</td><td class="num">' + money(a.max) + '</td></tr>'; };
+    return '<div class="wide"><table class="grid summary"><thead><tr><th></th><th class="num">Passengers</th><th class="num">Average</th><th class="num">Lowest</th><th class="num">Highest</th></tr></thead><tbody>' +
+      line("Your file: economy valuations", sm.rows, sm.eco) + line("Your file: business valuations", sm.rows, sm.bus) +
+      (sv ? line("For comparison, your survey replies: economy", sv.length, stat(sv.map(function (r) { return r.economy; })), "ref") +
+            line("For comparison, your survey replies: business", sv.length, stat(sv.map(function (r) { return r.business; })), "ref") : "") + '</tbody></table></div>' +
+      '<p class="caption">' + sm.first.map(function (f) { return "Passenger " + f[0] + ": economy " + plainNum(f[1]) + ", business " + plainNum(f[2]) + "."; }).join(" ") +
+      (sm.decimalComma ? " Commas in the file were read as decimal commas." : "") + (sm.ignored && sm.ignored.length ? " Other columns in the file were ignored: " + esc(sm.ignored.join(", ")) + "." : "") + '</p>';
+  }
+  function partA(open, closedWhy) {
+    var st = S.state, e = entry("t1a"), pd = S.pending, kept = loadStored(t1aKey());
+    var html = '<div class="task"><h2>Task 1, Part A: predicted valuations ' + badge(open, closedWhy) + '</h2>' +
+      '<p>Upload <b>one CSV file</b> with your predicted valuations for all ' + st.n + ' passengers in lima_passengers.csv.</p>' +
+      '<ul class="format"><li>The first line names the columns: <code>observation</code>, <code>economy_valuation</code>, <code>business_valuation</code>.</li>' +
+      '<li>Then one line for each passenger. <code>observation</code> is the passenger’s number in lima_passengers.csv, from 1 to ' + st.n + '. The lines can be in any order.</li>' +
+      '<li>A valuation is a plain number in dollars, such as <code>1047.5</code>. Do not write <code>$1,047.50</code>.</li></ul>' +
+      '<p class="caption">The file should begin like this (these numbers are made up):</p>' +
+      '<pre class="example">observation,economy_valuation,business_valuation\n1,1047.5,3643.2\n2,975,3366\n3,1022.25,3300</pre>' +
+      '<p class="caption">The template has the first line and the passenger numbers in place. In R, <code>write.csv(your_table, "predictions.csv", row.names = FALSE)</code> writes a table with these three columns in the right form. In Excel, use Save As and choose CSV. ' +
+      'The app checks your file, shows you what it has read, and saves nothing until you confirm.</p>' +
+      '<div class="downloads"><button type="button" id="dl-template">Download the template</button></div>';
+    if (open && !pd) html += '<div class="row"><label for="t1a-file" style="margin:0">Your file:</label><input type="file" id="t1a-file" accept=".csv,text/csv,text/plain"' + (S.busy.t1a ? " disabled" : "") + '></div>';
+    if (open && pd) {
+      html += '<div class="preview"><p><b>This is what the app read from ' + esc(pd.name) + '. Nothing is saved yet.</b> Check that these are the numbers you meant, then save.</p>' + summaryHtml(pd.summary) +
+        pd.warnings.map(function (w) { return '<div class="warn">' + esc(w) + '</div>'; }).join("") +
+        '<div class="row" style="margin-top:8px"><button type="button" class="primary" id="t1a-confirm">Save these predictions</button><button type="button" id="t1a-discard">Discard this file</button></div></div>';
+    }
+    html += '<p>' + (e ? '<span class="saved" style="margin-left:0">Saved: predictions for ' + e.rows + ' passengers, ' + esc(clockTime(e.ts)) + '.</span>' + (open ? ' <span class="caption">Upload a new file to replace them.</span>' : "") : '<span class="caption">No predictions saved yet.</span>') + '</p>';
+    if (e && !pd && kept && kept.ts === e.ts && kept.summary) html += '<p class="caption">What was saved' + (kept.name ? " (from " + esc(kept.name) + ")" : "") + ':</p>' + summaryHtml(kept.summary);
+    return html + message("t1a") + '</div>';
+  }
   function dataSection() {
     var st = S.state, w = st.wave;
     if (!S.lima) return '<div class="task"><h2>Your data</h2><p class="caption">Fetching your data…</p></div>';
@@ -264,16 +311,13 @@
       '<p class="caption">lima_passengers.csv: the characteristics of all ' + st.n + ' potential passengers. lima_survey.csv: the passengers who replied to your survey, with their valuations for an economy seat and a business-class seat.</p></div>';
   }
   function task1Section() {
-    var st = S.state, open = flag("t12_open") && !st.task1_closed, e = entry("t1a"), fp = st.forecast_prices, d = S.draft.t1b || fromSaved("t1b");
+    var st = S.state, open = flag("t12_open") && !st.task1_closed, fp = st.forecast_prices, d = S.draft.t1b || fromSaved("t1b");
     var closedWhy = st.task1_closed ? "Closed: a survey wave was bought" : "Closed";
     var row = function (cls, label, price, k) {
       var a = d[cls][k];
       return '<tr><td>' + label + '</td><td class="price num">' + money(price) + '</td>' + ["best", "low", "high"].map(function (f) { return '<td>' + input("fc-" + cls + "-" + k + "-" + f, a[f], !open) + '</td>'; }).join("") + '</tr>';
     };
-    return '<div class="task"><h2>Task 1, Part A: predicted valuations ' + badge(open, closedWhy) + '</h2>' +
-      '<p>Upload a file with three columns, <i>observation</i>, <i>economy_valuation</i> and <i>business_valuation</i>, and one row for each of the ' + st.n + ' passengers in lima_passengers.csv.</p>' +
-      (open ? '<div class="row"><input type="file" id="t1a-file" accept=".csv,text/csv,text/plain"' + (S.busy.t1a ? " disabled" : "") + '></div>' : "") +
-      '<p>' + (e ? '<span class="saved" style="margin-left:0">Received predictions for ' + e.rows + ' passengers, ' + esc(clockTime(e.ts)) + '.</span>' + (open ? ' <span class="caption">Upload again to replace them.</span>' : "") : '<span class="caption">No predictions received yet.</span>') + '</p>' + message("t1a") + '</div>' +
+    return partA(open, closedWhy) +
       '<div class="task"><h2>Task 1, Part B: demand forecast with a range ' + badge(open, closedWhy) + '</h2>' +
       '<p>For each price: your best guess of how many of the ' + st.n + ' passengers value that class at that price or more, and a low and a high figure that you believe hold the true number 8 times out of 10.</p>' +
       '<div class="wide"><table class="grid forecast"><thead><tr><th>Class</th><th class="num">Price</th><th>Best guess</th><th>Low</th><th>High</th></tr></thead><tbody>' +
@@ -339,17 +383,28 @@
     var st = S.state;
     if ($("dl-passengers")) $("dl-passengers").onclick = function () { download("lima_passengers.csv", passengersCsv()); };
     if ($("dl-survey")) $("dl-survey").onclick = function () { download("lima_survey.csv", surveyCsv()); };
+    if ($("dl-template")) $("dl-template").onclick = function () { download("lima_predictions_template.csv", templateCsv()); };
     if ($("t1a-file")) $("t1a-file").onchange = function () {
       var file = this.files && this.files[0];
       if (!file) return;
       var reader = new FileReader();
       reader.onload = function () {
-        var p = C.parsePredictions(String(reader.result || ""), st.n);
-        if (!p.ok) { S.msg.t1a = { errors: p.errors }; render(); return; }
-        save("t1a", { eco: p.eco, bus: p.bus }, "t1a");
+        var p = C.parsePredictions(String(reader.result || ""), st.n, surveyAverages());
+        if (!p.ok) { S.pending = null; S.msg.t1a = { errors: ["Nothing was saved. " + p.errors[0]].concat(p.errors.slice(1)) }; render(); return; }
+        S.pending = { name: file.name, eco: p.eco, bus: p.bus, summary: p.summary, warnings: p.warnings }; S.msg.t1a = null; render();
       };
       reader.onerror = function () { S.msg.t1a = { errors: ["The file could not be read."] }; render(); };
       reader.readAsText(file);
+    };
+    if ($("t1a-discard")) $("t1a-discard").onclick = function () { S.pending = null; S.msg.t1a = null; render(); };
+    if ($("t1a-confirm")) $("t1a-confirm").onclick = function () {
+      var pd = S.pending;
+      if (!pd) return;
+      S.pending = null;
+      save("t1a", { eco: pd.eco, bus: pd.bus }, "t1a", function (ok) {
+        if (!ok) { S.pending = pd; return; }
+        try { localStorage.setItem(t1aKey(), JSON.stringify({ ts: entry("t1a") && entry("t1a").ts, name: pd.name, summary: pd.summary })); } catch (e) {}
+      });
     };
     Array.prototype.forEach.call(document.querySelectorAll("#tab-lima table.forecast input"), function (inp) {
       inp.oninput = function () { var m = /^fc-(eco|bus)-(\d+)-(best|low|high)$/.exec(this.id); S.draft.t1b[m[1]][Number(m[2])][m[3]] = this.value; S.touched.t1b = true; };

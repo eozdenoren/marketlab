@@ -90,9 +90,28 @@ check(C.checkPlan("loaner", { qe: 15, pe: 1000, qb: 45, pb: 4000, profit: 1 }).l
 check(C.checkPlan("seats", { qe: 100, qb: 50, profit: 1 }).length === 0 && C.checkPlan("seats", { qe: 100, qb: -1, profit: 1 }).length === 1 && C.checkPlan("mixed", { qe: 1, qb: 1, pe: 1, pb: 1 }).length === 1, "Task 3 asks for seats and a predicted profit");
 check(C.checkForecast({ eco: [{ best: 3, low: 2, high: 4 }], bus: [{ best: 2, low: 0, high: 3 }] }, { economy: [6], business: [14] }, 4).length === 0, "a complete forecast passes");
 check(C.checkForecast({ eco: [{ best: 3, low: 4, high: 4 }], bus: [{ best: 2, low: 0, high: 9 }] }, { economy: [6], business: [14] }, 4).length === 2, "low above best, and a figure above the market");
-var p = C.parsePredictions("observation,economy_valuation,business_valuation\n2,8,14\n1,10,22\n3,6,9\n4,4,5\n", 4);
-check(p.ok && p.eco.join() === "10,8,6,4" && p.bus.join() === "22,14,9,5", "predictions in any order, with a header");
-check(!C.parsePredictions("1,10,22\n2,8,14\n", 4).ok && !C.parsePredictions("1,10,22\n1,8,14\n3,1,1\n4,1,1", 4).ok && !C.parsePredictions("1,10\n2,8,14\n3,1,1\n4,1,1", 4).ok, "missing, repeated and short rows are refused");
+// Part A's file is read strictly: columns by name, plain numbers, every passenger once; nothing is guessed
+var HEAD = "observation,economy_valuation,business_valuation\n";
+var p = C.parsePredictions(HEAD + "2,8,14\n1,10,22\n3,6,9\n4,4,5\n", 4);
+check(p.ok && p.eco.join() === "10,8,6,4" && p.bus.join() === "22,14,9,5", "predictions in any order, under the three column names");
+check(p.summary.rows === 4 && near(p.summary.eco.mean, 7) && p.summary.eco.min === 4 && p.summary.bus.max === 22 && p.summary.first[1].join() === "2,8,14" && !p.warnings.length, "the summary of what was read: count, average, lowest, highest and the first passengers");
+function refused(text, n, word, ref) { var r = C.parsePredictions(text, n, ref); return !r.ok && r.eco !== undefined && r.errors.length > 0 && r.errors.join(" ").indexOf(word) >= 0; }
+check(refused("1,10,22\n2,8,14\n3,6,9\n4,4,5\n", 4, "first line"), "a file without the column names is refused");
+check(refused(HEAD + "1,10,22\n2,8,14\n", 4, "needs all 4") && refused(HEAD + "1,10,22\n1,8,14\n3,6,9\n4,4,5\n", 4, "appears twice") && refused(HEAD + "1,10\n2,8,14\n3,6,9\n4,4,5\n", 4, "cells"), "missing, repeated and short rows are refused");
+check(refused(HEAD + "1,NA,22\n2,8,14\n3,6,9\n4,4,5\n", 4, "not a plain number") && refused(HEAD + "1,$10,22\n2,8,14\n3,6,9\n4,4,5\n", 4, "not a plain number") && refused(HEAD + "1,,22\n2,8,14\n3,6,9\n4,4,5\n", 4, "is empty"), "NA, a currency sign and an empty cell are refused");
+check(refused(HEAD + '1,"1,047","3,643"\n2,975,3366\n', 2, "thousands") && refused(HEAD + "1,1,047,3,643\n2,975,3366\n", 2, "cells"), "thousands separators are refused, quoted or not");
+check(refused(HEAD + "5,10,22\n2,8,14\n3,6,9\n4,4,5\n", 4, "from 1 to 4") && refused(HEAD + "1.5,10,22\n2,8,14\n3,6,9\n4,4,5\n", 4, "from 1 to 4"), "a passenger number outside the market, or not whole, is refused");
+p = C.parsePredictions("observation;economy_valuation;business_valuation\n1;1047,5;3643,2\n2;975;3366,4\n", 2);
+check(p.ok && p.eco.join() === "1047.5,975" && p.bus.join() === "3643.2,3366.4" && p.summary.decimalComma, "a semicolon file with decimal commas is read as the numbers meant");
+check(refused("observation;economy_valuation;business_valuation\n1;1047,5;3643.2\n2;975;3366\n", 2, "both with commas and with points"), "a file that mixes decimal commas and points is refused");
+p = C.parsePredictions('"","business_valuation","observation","economy_valuation","note"\n"1",3643,1,1047,"a"\n"2",3366,2,975,"b"\n', 2);
+check(p.ok && p.eco.join() === "1047,975" && p.bus.join() === "3643,3366" && p.summary.ignored.join() === "note", "columns are found by name: any order, R's row names and other columns ignored");
+check(refused(HEAD + "1,3643,1047\n2,3366,975\n3,3300,1022\n", 3, "exchanged"), "business below economy for most passengers: the columns look exchanged, refused");
+p = C.parsePredictions(HEAD + "1,1047,1000\n2,975,3366\n3,-5,3300\n", 3);
+check(p.ok && p.warnings.length === 2 && /1 passenger /.test(p.warnings[0]) && /zero or negative/.test(p.warnings[1]), "a few business values below economy, or a negative value, are accepted with a warning");
+check(refused("observation;economy_valuation;business_valuation\n1;1.047;3.643\n2;0.975;3.366\n", 2, "thousands separators", { eco: 1010, bus: 3400 }) && C.parsePredictions(HEAD + "1,1047,3643\n2,975,3366\n", 2, { eco: 1010, bus: 3400 }).ok, "predictions a thousand times smaller than the team's own survey are refused; ordinary ones pass");
+check(refused("PK\u0003\u0004rubbish", 2, "Excel workbook") && refused("o\u0000b\u0000s\u0000", 2, "not plain text") && refused("", 2, "empty"), "a workbook, a file that is not text and an empty file are refused");
+check(C.parsePredictions("﻿Observation,Economy_Valuation,Business_Valuation\r\n1,1e3,3.5e3\r\n2,975,3366\r\n", 2).ok, "a byte-order mark, capital letters, Windows line ends and R's scientific notation are read");
 check(C.toCsv(["a", "b"], [[1, "x,y"]]) === 'a,b\n1,"x,y"\n', "CSV with a quoted cell");
 
 // ---- no solver in a public file -----------------------------------------------------------------------------------
