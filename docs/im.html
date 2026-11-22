@@ -802,11 +802,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   function wavesSection() {
     var st = S.state, w = st.wave, can = flag("t12_open") && w.bought < w.max, ready = !!entry("t1a") && !!entry("t1b");
     var html = '<div class="task"><h2>More survey replies</h2>' +
-      '<p>Each extra wave adds <b>' + w.size + ' replies</b> to your survey and costs Bigjet <b>' + money(w.cost) + ' per weekly flight</b>, taken off your realised profit in every scenario of Task 2. Up to ' + w.max + ' extra waves. ' +
-      '<b>Buying a wave closes Task 1 for your group:</b> the answers saved at that moment are the ones scored.</p>' +
+      '<p>Each extra wave adds <b>' + w.size + ' replies</b> to your survey and costs Bigjet <b>' + money(w.cost) + ' per weekly flight</b>, taken off your realised profit in every scenario of Task 2. Up to ' + w.max + ' extra waves.</p>' +
+      '<p><b>Finish Task 1 first.</b> You can buy a wave only after you have saved your Task 1 answers (the predictions and the forecast). When you buy, those answers become final: they are the ones scored, and you can no longer change them.</p>' +
       '<p>Bought so far: <b>' + w.bought + ' of ' + w.max + '</b>' + (w.bought ? ", costing " + money(w.bought * w.cost) + " per weekly flight" : "") + '.</p>';
     if (can) html += ready ? '<div class="row"><button type="button" id="buy"' + (S.busy.buy ? " disabled" : "") + '>Buy extra wave ' + (w.bought + 1) + ' for ' + money(w.cost) + '</button></div>'
-                           : '<p class="caption">Available once your Task 1 answers are complete (the predictions uploaded and the forecast saved).</p>';
+                           : '<p class="caption">The button to buy a wave appears here once your Task 1 answers are saved (the predictions uploaded and the forecast saved).</p>';
     return html + message("buy") + '</div>';
   }
   function task2Section() {
@@ -913,7 +913,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
     };
     if ($("buy")) $("buy").onclick = function () {
       var w = st.wave;
-      if (!window.confirm("Buy extra wave " + (w.bought + 1) + " for " + money(w.cost) + " per weekly flight?\n\nThis closes Task 1 for your group: your predictions and your forecast can no longer be changed. It cannot be undone.")) return;
+      if (!window.confirm("Buy extra wave " + (w.bought + 1) + " for " + money(w.cost) + " per weekly flight?\n\nYour Task 1 answers become final: your predictions and your forecast can no longer be changed. This cannot be undone.")) return;
       S.busy.buy = true; S.msg.buy = null; render();
       post("buy").then(function (j) {
         S.busy.buy = false;
