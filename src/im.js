@@ -503,7 +503,7 @@
     var open = flag("t3_open"), r1 = flag("r1_open");
     el.innerHTML = resultsFinal() +
       '<div class="task"><h2>The Nairobi data</h2>' + (S.nairobi ? '<div class="downloads"><button type="button" class="primary" id="dl-nairobi">Download nairobi_valuations.csv</button></div><p class="caption">The valuations of all ' + st.n + ' passengers on the Nairobi route, for an economy seat and a business-class seat. The same for every team.</p>' : '<p class="caption">Fetching the data…</p>') + '</div>' +
-      '<div class="task"><h2>Scenario 4: Fastair enters with an all-economy flight ' + badge(open) + '</h2><p>Fastair is run by two LBS professors and offers economy seats only. Submitted once.</p>' + seatsForm("s4", open, "Save Scenario 4") + '</div>' +
+      '<div class="task"><h2>Scenario 4: Fastair enters with an all-economy flight ' + badge(open) + '</h2><p>Fastair is a well-run airline that offers economy seats only. It uses two LBS professors as consultants! Submitted once.</p>' + seatsForm("s4", open, "Save Scenario 4") + '</div>' +
       '<div class="task"><h2>Scenario 5, Round 1 ' + badge(r1) + '</h2><p>Fastair is run by the other teams: your plan is matched with every other team’s plan in turn, and your result is the average.</p>' + seatsForm("s5r1", r1, "Save Round 1") +
       (flag("r1_shown") ? fieldResult("r1", "Round 1") : (r1 ? "" : '<p class="caption">Round 1’s results appear here on ' + esc(when(st.schedule.r1_show)) + '.</p>')) + '</div>' +
       '<div class="task"><h2>Scenario 5, final round ' + badge(open) + '</h2><p>You may keep your Round 1 plan or change it. The results are announced at the closing session.</p>' +
