@@ -90,6 +90,12 @@ check(C.checkPlan("loaner", { qe: 15, pe: 1000, qb: 45, pb: 4000, profit: 1 }).l
 check(C.checkPlan("seats", { qe: 100, qb: 50, profit: 1 }).length === 0 && C.checkPlan("seats", { qe: 100, qb: -1, profit: 1 }).length === 1 && C.checkPlan("mixed", { qe: 1, qb: 1, pe: 1, pb: 1 }).length === 1, "Task 3 asks for seats and a predicted profit");
 check(C.checkForecast({ eco: [{ best: 3, low: 2, high: 4 }], bus: [{ best: 2, low: 0, high: 3 }] }, { economy: [6], business: [14] }, 4).length === 0, "a complete forecast passes");
 check(C.checkForecast({ eco: [{ best: 3, low: 4, high: 4 }], bus: [{ best: 2, low: 0, high: 9 }] }, { economy: [6], business: [14] }, 4).length === 2, "low above best, and a figure above the market");
+// typed entries: plain numbers only
+check(C.typedNumber("912") === 912 && C.typedNumber(" 912.5 ") === 912.5 && C.typedNumber("3,411") === 3411 && C.typedNumber("1,234,567.5") === 1234567.5 && C.typedNumber("-5000") === -5000 && C.typedNumber(40) === 40, "plain numbers and thousands commas are read as numbers");
+check(["912,5", "1.000,50", "$912", "912 dollars", "1e3", "0x10", "Infinity", "1 000", "9,12", "12,3456", ".5", "912.", "abc", "", null].every(function (t) { return typeof C.typedNumber(t) !== "number"; }), "a decimal comma, a currency sign, words, exponents, hex, spaces inside and blanks are not numbers");
+check(["912,5", "$912", "1e3", "abc"].every(function (t) { var v = C.typedNumber(t); return C.checkPlan("eco", { q: v, p: 900, profit: 1 }).length === 1 && C.checkPlan("eco", { q: 10, p: v, profit: 1 }).length === 1 && C.checkPlan("mixed", { qe: 1, pe: 1, qb: 1, pb: v, profit: v }).length === 2; }) &&
+      C.checkPlan("eco", { q: Infinity, p: 900, profit: 1 }).length === 1 && C.checkPlan("eco", { q: true, p: 900, profit: 1 }).length === 1, "such entries are refused as seats, as prices and as a predicted profit");
+check(/decimal comma/.test(C.checkPlan("eco", { q: 10, p: "912,5", profit: 1 })[0]), "the refusal of a price says how to write it");
 // Part A's file is read strictly: columns by name, plain numbers, every passenger once; nothing is guessed
 var HEAD = "observation,economy_valuation,business_valuation\n";
 var p = C.parsePredictions(HEAD + "2,8,14\n1,10,22\n3,6,9\n4,4,5\n", 4);

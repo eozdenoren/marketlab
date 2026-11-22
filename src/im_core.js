@@ -120,27 +120,38 @@ var IMCore = (function () {
   }
 
   // ---- what the pages check before sending ----------------------------------------------------------------------
-  function isWhole(v) { var x = Number(v); return v !== "" && v !== null && v !== undefined && !isNaN(x) && x === Math.round(x) && x >= 0; }
-  function isPrice(v) { var x = Number(v); return v !== "" && v !== null && v !== undefined && !isNaN(x) && x >= 0 && x <= 1e6; }
-  function isNumber(v) { var x = Number(v); return v !== "" && v !== null && v !== undefined && !isNaN(x) && Math.abs(x) <= 1e9; }
+  // A number typed into a box. Returns the number, or the text as typed if it is not written as a plain number:
+  // digits with at most one decimal point (912, 912.5), or with commas marking thousands (3,411). A comma anywhere
+  // else (912,5), a currency sign, letters, spaces inside, exponents and the like are not read as numbers: nothing
+  // is guessed, and the checks below then refuse the entry.
+  function typedNumber(v) {
+    var t = String(v == null ? "" : v).trim();
+    if (/^-?\d+(\.\d+)?$/.test(t)) return Number(t);
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return Number(t.replace(/,/g, ""));
+    return t;
+  }
+  function plain(v) { var x = typeof v === "string" ? typedNumber(v) : v; return typeof x === "number" && isFinite(x) ? x : NaN; }   // NaN unless a plain number
+  function isWhole(v) { var x = plain(v); return !isNaN(x) && x === Math.round(x) && x >= 0 && x <= 100000; }
+  function isPrice(v) { var x = plain(v); return !isNaN(x) && x >= 0 && x <= 1e6; }
+  function isNumber(v) { var x = plain(v); return !isNaN(x) && Math.abs(x) <= 1e9; }
   // kind: "eco" | "bus" (answer {q, p, profit}), "mixed" | "loaner" ({qe, pe, qb, pb, profit}), "seats" ({qe, qb, profit}).
   // Returns the problems as sentences (none: the answer can be saved).
   function checkPlan(kind, a, c) {
     var errs = []; a = a || {};
     if (kind === "eco" || kind === "bus") {
       if (!isWhole(a.q)) errs.push("The number of seats must be a whole number.");
-      if (!isPrice(a.p)) errs.push("The price must be a number of dollars, without the $ sign.");
+      if (!isPrice(a.p)) errs.push("The price must be a plain number of dollars, such as 912 or 912.5: no $ sign and no decimal comma.");
     } else {
       if (!isWhole(a.qe)) errs.push("The number of economy seats must be a whole number.");
       if (!isWhole(a.qb)) errs.push("The number of business-class seats must be a whole number.");
       if (kind !== "seats") {
-        if (!isPrice(a.pe)) errs.push("The economy price must be a number of dollars, without the $ sign.");
-        if (!isPrice(a.pb)) errs.push("The business-class price must be a number of dollars, without the $ sign.");
+        if (!isPrice(a.pe)) errs.push("The economy price must be a plain number of dollars, such as 912 or 912.5: no $ sign and no decimal comma.");
+        if (!isPrice(a.pb)) errs.push("The business-class price must be a plain number of dollars, such as 3411 or 3411.5: no $ sign and no decimal comma.");
       }
-      if (kind === "loaner" && isWhole(a.qe) && isWhole(a.qb) && spaceUsed({ qe: Number(a.qe), qb: Number(a.qb) }, c) > costs(c).loanerM2 + 1e-9)
-        errs.push("These seats need " + fmt(spaceUsed({ qe: Number(a.qe), qb: Number(a.qb) }, c), 1) + " square metres; the loaner has " + fmt(costs(c).loanerM2) + ".");
+      if (kind === "loaner" && isWhole(a.qe) && isWhole(a.qb) && spaceUsed({ qe: plain(a.qe), qb: plain(a.qb) }, c) > costs(c).loanerM2 + 1e-9)
+        errs.push("These seats need " + fmt(spaceUsed({ qe: plain(a.qe), qb: plain(a.qb) }, c), 1) + " square metres; the loaner has " + fmt(costs(c).loanerM2) + ".");
     }
-    if (!isNumber(a.profit)) errs.push("The predicted profit must be a number of dollars, without the $ sign.");
+    if (!isNumber(a.profit)) errs.push("The predicted profit must be a plain number of dollars, such as 150000: no $ sign and no decimal comma.");
     return errs;
   }
   // Part B: every listed price needs a best guess, a low and a high figure, whole numbers from 0 to n, low <= best <= high.
@@ -149,8 +160,8 @@ var IMCore = (function () {
     [["eco", "economy"], ["bus", "business"]].forEach(function (it) {
       (prices[it[1]] || []).forEach(function (price, k) {
         var a = (t1b && t1b[it[0]] && t1b[it[0]][k]) || {}, label = (it[0] === "eco" ? "Economy" : "Business") + " at " + money(price) + ": ";
-        if (![a.best, a.low, a.high].every(function (v) { return isWhole(v) && Number(v) <= n; })) { errs.push(label + "give a best guess, a low and a high figure, each a whole number from 0 to " + n + "."); return; }
-        if (!(Number(a.low) <= Number(a.best) && Number(a.best) <= Number(a.high))) errs.push(label + "the best guess must lie between the low and the high figure.");
+        if (![a.best, a.low, a.high].every(function (v) { return isWhole(v) && plain(v) <= n; })) { errs.push(label + "give a best guess, a low and a high figure, each a whole number from 0 to " + n + "."); return; }
+        if (!(plain(a.low) <= plain(a.best) && plain(a.best) <= plain(a.high))) errs.push(label + "the best guess must lie between the low and the high figure.");
       });
     });
     return errs;
@@ -250,6 +261,6 @@ var IMCore = (function () {
   return { COSTS: COSTS, T2_CASES: T2_CASES, esc: esc, fmt: fmt, money: money, costs: costs, seatCost: seatCost, spaceUsed: spaceUsed, loanerCost: loanerCost,
            bookingOrder: bookingOrder, book: book, realised: realised, planOf: planOf, task2Results: task2Results,
            rmse: rmse, countAtLeast: countAtLeast, intervalScore: intervalScore, forecastResults: forecastResults,
-           isWhole: isWhole, isPrice: isPrice, checkPlan: checkPlan, checkForecast: checkForecast, PRED_COLUMNS: PRED_COLUMNS, parsePredictions: parsePredictions, toCsv: toCsv };
+           isWhole: isWhole, isPrice: isPrice, checkPlan: checkPlan, checkForecast: checkForecast, typedNumber: typedNumber, PRED_COLUMNS: PRED_COLUMNS, parsePredictions: parsePredictions, toCsv: toCsv };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = IMCore;

@@ -185,6 +185,12 @@ def main():
             pg.fill("#t2-mixed-qe", "10"); pg.fill("#t2-mixed-pe", "1016"); pg.fill("#t2-mixed-qb", "31"); pg.fill("#t2-mixed-pb", "2958"); pg.fill("#t2-mixed-profit", "40000")
             pg.fill("#t2-loaner-qe", "30"); pg.fill("#t2-loaner-pe", "1100"); pg.fill("#t2-loaner-qb", "30"); pg.fill("#t2-loaner-pb", "4000"); pg.fill("#t2-loaner-profit", "20000")
             check("over" in pg.get_attribute("#loaner-space", "class"), "the loaner's space meter turns red when the seats do not fit")
+            pg.fill("#t2-eco-p", "912,5"); pg.fill("#t2-mixed-profit", "$40000"); pg.fill("#t2-mixed-qe", "1e1")
+            pg.click("#t2-save"); pg.wait_for_selector("#tab-lima .problem")
+            text = pg.inner_text("#tab-lima")
+            check("Economy class only: The price must be a plain number" in text and "Mixed-class aircraft: The predicted profit must be a plain number" in text and "Mixed-class aircraft: The number of economy seats must be a whole number" in text and "Nothing saved yet" in pg.locator("#tab-lima .task", has_text="Task 2: recommendations").inner_text(),
+                  "Task 2 takes numbers only: a decimal comma, a $ sign and an exponent are refused and nothing is saved")
+            pg.fill("#t2-eco-p", "1,000"); pg.fill("#t2-mixed-profit", "40000"); pg.fill("#t2-mixed-qe", "10")
             pg.click("#t2-save"); pg.wait_for_selector("#tab-lima .problem")
             check("square metres" in pg.inner_text("#tab-lima"), "a loaner that does not fit is refused")
             pg.fill("#t2-loaner-qe", "0"); pg.fill("#t2-loaner-qb", "8"); pg.fill("#t2-loaner-pb", "4376")

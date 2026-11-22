@@ -37,8 +37,9 @@
     if (h < 48) return " (in " + h + " hour" + (h === 1 ? "" : "s") + (h < 6 ? " " + (m % 60) + " min" : "") + ")";
     return " (in " + Math.floor(h / 24) + " days)";
   }
-  function numText(v) { return String(v == null ? "" : v).replace(/[\s,]/g, ""); }      // "3,411" reads as 3411
-  function numOrText(v) { var t = numText(v); return t !== "" && !isNaN(Number(t)) ? Number(t) : t; }
+  function numText(v) { return String(v == null ? "" : v).trim(); }
+  function numOrText(v) { return C.typedNumber(v); }      // 912, 912.5 and 3,411 are numbers; anything else stays text and is refused by the checks
+  function asNum(v) { var x = C.typedNumber(v); return typeof x === "number" ? x : 0; }
   function download(name, text) {
     var a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -339,13 +340,13 @@
     var card = function (it) {
       var kind = it[0], a = d[kind], space = "";
       if (kind === "loaner") {
-        var qe = Number(numText(a.qe)) || 0, qb = Number(numText(a.qb)) || 0, used = C.spaceUsed({ qe: qe, qb: qb }, st.costs);
+        var qe = asNum(a.qe), qb = asNum(a.qb), used = C.spaceUsed({ qe: qe, qb: qb }, st.costs);
         space = '<div class="space' + (used > c.loanerM2 + 1e-9 ? " over" : "") + '" id="loaner-space">Space used: ' + fmt(used, 1) + ' of ' + fmt(c.loanerM2) + ' square metres</div>';
       }
       return '<div class="case"><h3>' + esc(it[1]) + '</h3>' + it[2].concat(["profit"]).map(function (k) { return '<label for="t2-' + kind + "-" + k + '">' + FIELD[k] + '</label>' + input("t2-" + kind + "-" + k, a[k], !open); }).join("") + space + '</div>';
     };
     return '<div class="task"><h2>Task 2: recommendations for the Lima route ' + badge(open) + '</h2>' +
-      '<p>Seats are whole numbers; prices and the predicted profit are in dollars, without the $ sign. The predicted profit is net of the survey waves you bought. A case left empty is not saved.</p>' +
+      '<p>Enter numbers only. Seats are whole numbers; prices and the predicted profit are in dollars, written like 912 or 912.5, without the $ sign. The predicted profit is net of the survey waves you bought. A case left empty is not saved.</p>' +
       '<p><b>Scenario 1: single-class aircraft</b> (two cases), <b>Scenario 2: mixed-class aircraft</b>, <b>Scenario 3: fixed-size loaner</b>.</p>' +
       '<div class="cases">' + CASES.map(card).join("") + '</div>' +
       (open ? '<div class="row"><button type="button" class="primary" id="t2-save"' + (S.busy.t2 ? " disabled" : "") + '>Save Task 2</button>' + savedNote("t2") + '</div>' : '<p>' + savedNote("t2") + '</p>') + message("t2") + '</div>';
@@ -418,7 +419,7 @@
       inp.oninput = function () {
         var m = /^t2-(\w+)-(\w+)$/.exec(this.id); S.draft.t2[m[1]][m[2]] = this.value; S.touched.t2 = true;
         if (m[1] === "loaner" && $("loaner-space")) {
-          var a = S.draft.t2.loaner, used = C.spaceUsed({ qe: Number(numText(a.qe)) || 0, qb: Number(numText(a.qb)) || 0 }, st.costs), cap = C.costs(st.costs).loanerM2;
+          var a = S.draft.t2.loaner, used = C.spaceUsed({ qe: asNum(a.qe), qb: asNum(a.qb) }, st.costs), cap = C.costs(st.costs).loanerM2;
           $("loaner-space").textContent = "Space used: " + fmt(used, 1) + " of " + fmt(cap) + " square metres"; $("loaner-space").className = "space" + (used > cap + 1e-9 ? " over" : "");
         }
       };
