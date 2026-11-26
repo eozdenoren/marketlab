@@ -121,7 +121,11 @@ def main():
             pg.fill("#group-number", "2"); pg.fill("#group-pin", "0001"); pg.click("#group-save")
             pg.wait_for_selector("#dl-survey")
             check("Group 2" in pg.inner_text("#group-panel") and "Ana, Bo" in pg.inner_text("#group-panel"), "Group 2 is signed in with its Marketplace Laboratory PIN")
-            check("%d replies" % len(L["waves"][0]) in pg.inner_text("#tab-lima"), "the page says how many replies the survey has")
+            text = pg.inner_text("#tab-lima")
+            check("%d passengers who replied" % len(L["waves"][0]) in text and text.index("lima_survey.csv has") < text.index("Download lima_passengers.csv"), "the page describes the two files, with the number of replies, above the buttons")
+            check(text.index("Task 1, Part B") < text.index("Task 2: buying more survey replies") < text.index("Task 2: recommendations"), "buying survey waves is part of Task 2")
+            when = pg.inner_text("#times")
+            check("Tasks 1 and 2 (Lima route)" in when and "Due " in when and "Task 3 (Nairobi route)" in when and "Released on" in when and "Scenario" not in when, "the deadlines: one line per route, and no scenario named before Task 3 is released")
             with pg.expect_download() as dl:
                 pg.click("#dl-survey")
             survey = open(dl.value.path()).read().strip().split("\n")
@@ -153,7 +157,10 @@ def main():
             check("No predictions saved yet" in pg.inner_text("#tab-lima") and pg.locator("#t1a-confirm").count() == 0, "exchanged columns and numbers a thousand times too small are refused, and nothing is saved")
             good = os.path.join(dist, "good.csv")     # as a spreadsheet writes it where decimals take a comma, with an extra column
             open(good, "w").write("observation;business_valuation;economy_valuation;note\n" + "".join("%d;%d,5;%d,25;x\n" % (i + 1, L["business"][i] - 20, L["economy"][i] + 10) for i in range(M["n"])))
-            pg.set_input_files("#t1a-file", good); pg.wait_for_selector("#t1a-confirm")
+            check(pg.locator("#t1a-pick").is_visible() and "Upload your predictions" in pg.inner_text("#t1a-pick"), "Part A has a button to upload the predictions")
+            with pg.expect_file_chooser() as chooser:
+                pg.click("#t1a-pick")
+            chooser.value.set_files(good); pg.wait_for_selector("#t1a-confirm")
             text = pg.inner_text("#tab-lima")
             mean_e = sum(L["economy"]) / M["n"] + 10.25
             check("Nothing is saved yet" in text and "good.csv" in text and dollars(mean_e) in text and "For comparison, your survey replies" in text and "decimal commas" in text and "ignored: note" in text and "No predictions saved yet" in text,
@@ -179,7 +186,8 @@ def main():
             pg.click("#buy"); pg.wait_for_function("document.getElementById('tab-lima').innerText.indexOf('Wave bought') >= 0")
             text = pg.inner_text("#tab-lima")
             check("%d replies" % (len(L["waves"][0]) + len(L["extra"][0][0])) in text and "1 of 3" in text and "Closed: a survey wave was bought" in text and "or until you buy a survey wave" not in text, "the wave arrives, is counted, and Task 1 closes")
-            check(pg.locator("#t1a-file").count() == 0 and pg.locator("#fc-eco-0-best").is_disabled(), "Task 1 can no longer be changed on the page")
+            check(pg.locator("#t1a-file").count() == 0 and pg.locator("#t1a-pick").count() == 0 and pg.locator("#fc-eco-0-best").is_disabled(), "Task 1 can no longer be changed on the page")
+            check("Your group has bought a survey wave, so your Task 1 answers are final" in text and "%d passengers who replied" % (len(L["waves"][0]) + len(L["extra"][0][0])) in text, "the page says why there is no upload button any more, and counts the new replies")
             # Task 2
             pg.fill("#t2-eco-q", "40"); pg.fill("#t2-eco-p", "1,000"); pg.fill("#t2-eco-profit", "15500")
             pg.fill("#t2-mixed-qe", "10"); pg.fill("#t2-mixed-pe", "1016"); pg.fill("#t2-mixed-qb", "31"); pg.fill("#t2-mixed-pb", "2958"); pg.fill("#t2-mixed-profit", "40000")
@@ -209,6 +217,8 @@ def main():
             pg.click("#main-tabs button[data-tab=nairobi]")
             check("Task 3 is released on" in pg.inner_text("#tab-nairobi"), "before its release Task 3 shows only the date")
             times([-5, -3, -1, 1, 2, 3]); pg.reload(); pg.wait_for_selector("#dl-nairobi")
+            when = pg.inner_text("#times")
+            check("Closed since" in when and "Scenario 4 and Scenario 5, Round 1: due" in when and "Scenario 5, final round: due" in when, "once Task 3 is released its two deadlines are listed under Task 3")
             with pg.expect_download() as dl:
                 pg.click("#dl-nairobi")
             check(len(open(dl.value.path()).read().strip().split("\n")) == M["n"] + 1, "nairobi_valuations.csv: every passenger")
@@ -220,23 +230,32 @@ def main():
             r1 = {2: (20, 2), 17: (25, 2), 33: (40, 6), 5: (15, 1)}
             for n in (17, 33, 5):
                 check(post(n, "save", item="s5r1", value={"qe": r1[n][0], "qb": r1[n][1], "profit": 1000})["ok"], "Group %d's round 1" % n)
+            for n in (17, 33):
+                check(post(n, "save", item="s4", value={"qe": K["s4"]["best"]["qe"], "qb": K["s4"]["best"]["qb"], "profit": 1})["ok"], "Group %d's Scenario 4" % n)
             check("Round 1’s results appear here" not in pg.inner_text("#tab-nairobi") and "Average weekly profit" not in pg.inner_text("#tab-nairobi"), "no result while round 1 is open")
             times([-7, -5, -4, -2, -1, 1]); pg.reload(); pg.wait_for_function("document.getElementById('tab-nairobi').innerText.indexOf('Average weekly profit') >= 0")
             avg = sum(against(r1[2], r1[n]) for n in (17, 33, 5)) / 3
             text = pg.inner_text("#tab-nairobi")
             check(dollars(avg) in text and "each of the 3 other teams" in text and "Group 17" not in text, "round 1: the average profit against the three other teams, as worked out here (%s), and no team names" % dollars(avg))
-            check(pg.locator("#s5r1-qe").is_disabled() and not pg.locator("#s5f-qe").is_disabled(), "round 1 is closed, the final round open")
+            check(pg.locator("#s5r1-qe").is_disabled() and pg.locator("#s4-qe").is_disabled() and pg.locator("#s4-save").count() == 0 and not pg.locator("#s5f-qe").is_disabled(), "Scenario 4 and round 1 are closed, the final round open")
+            check(post(17, "save", item="s4", value={"qe": 1, "qb": 1, "profit": 1}).get("error") == "closed", "the script refuses a Scenario 4 answer after round 1's deadline")
+            check("Scenario 4 and Scenario 5, Round 1: closed since" in pg.inner_text("#times") and "final round: due" in pg.inner_text("#times"), "the deadlines show Scenario 4 and round 1 closed and the final round still due")
             pg.click("#copy-r1"); check(pg.input_value("#s5f-qe") == "20", "the final round can start from the round 1 plan")
             pg.fill("#s5f-qe", "22"); pg.fill("#s5f-profit", "2500"); pg.click("#s5f-save"); pg.wait_for_function("document.getElementById('tab-nairobi').innerText.indexOf('Saved. You can change it') >= 0")
             pg.screenshot(path=os.path.join(OUT, "04_nairobi_round1.png"), full_page=True)
             fin = {2: (22, 2), 17: (24, 2), 33: (30, 3)}
             for n in (17, 33):
-                post(n, "save", item="s5f", value={"qe": fin[n][0], "qb": fin[n][1], "profit": 1000}); post(n, "save", item="s4", value={"qe": K["s4"]["best"]["qe"], "qb": K["s4"]["best"]["qb"], "profit": 1})
+                post(n, "save", item="s5f", value={"qe": fin[n][0], "qb": fin[n][1], "profit": 1000})
             times([-9, -7, -6, -4, -3, -1]); pg.reload(); pg.wait_for_selector("#s4-qe")
             check(pg.locator("#s4-qe").is_disabled() and pg.locator("#s4-save").count() == 0, "after the deadline Task 3 cannot change")
 
             # ---- the instructor's results --------------------------------------------------------------------------
+            reg = dict(token=info["token"], action="register", group="Group 40", pin="7777", names=""); reg["class"] = CLS
+            check(json.load(urllib.request.urlopen(urllib.request.Request(endpoint, data=json.dumps(reg).encode(), headers={"Content-Type": "text/plain"})))["ok"], "a group registers on the module's page")
             ins.click("#refresh"); ins.click("#views button[data-view=answers]"); ins.wait_for_selector("#view-answers table")
+            check("7777" in ins.locator("#view-answers tbody tr", has_text="Group 40").first.inner_text() and "Marketplace Laboratory" in ins.locator("#view-answers tbody tr", has_text="Group 17").first.inner_text(),
+                  "the answers view shows the PIN of a group registered here, and says where the others' PINs are")
+            ins.screenshot(path=os.path.join(OUT, "05a_instructor_answers.png"), full_page=True)
             row2 = ins.locator("#view-answers tbody tr", has_text="Group 2").first.inner_text()
             check(row2.count("–") == 0 and "Take the waves back" in row2, "the answers view shows Group 2 has saved everything and bought a wave")
             ins.click("#views button[data-view=t12]"); ins.wait_for_selector("#view-t12 table")

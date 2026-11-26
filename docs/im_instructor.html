@@ -201,8 +201,10 @@ body.projector table.grid.board.overall { font-size: 1.15rem; }
 .task .problem { color: #9b1c1c; font-size: 0.92rem; margin: 6px 0; }
 .task .problem ul { margin: 2px 0; padding-left: 20px; }
 .when { background: var(--panel); border-radius: var(--radius); padding: 8px 14px; margin: 10px 0; }
-.when ul { margin: 0; padding-left: 20px; } .when li { margin: 2px 0; }
+.when-row { display: grid; grid-template-columns: 230px 1fr; gap: 2px 16px; padding: 5px 0; }
+.when-row + .when-row { border-top: 1px solid var(--line); }
 .when .gone { color: var(--muted); }
+@media (max-width: 640px) { .when-row { grid-template-columns: 1fr; } }
 .cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin: 8px 0; }
 .case { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; background: var(--panel); }
 .case h3 { margin: 0 0 4px; font-size: 1rem; }
@@ -586,7 +588,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   var CRED_KEY = "im:instructor:cred", CLASS_KEY = "im:instructor:class";
   var VIEWS = ["times", "answers", "t12", "t3"];
   var TIMES = [["open", "Tasks 1 and 2 open (the Lima data appears)"], ["t12_due", "Tasks 1 and 2 due"], ["t3_open", "Task 3 released (the Nairobi data appears)"],
-               ["r1_due", "Scenario 5, Round 1 due"], ["r1_show", "Round 1's plans shown to the groups"], ["t3_due", "Task 3 due (Scenario 4 and the final round)"]];
+               ["r1_due", "Scenario 4 and Scenario 5, Round 1 due"], ["r1_show", "Round 1's plans shown to the groups"], ["t3_due", "Scenario 5, final round due (Task 3 closes)"]];
   var ITEMS = [["t1a", "Predictions"], ["t1b", "Forecast"], ["t2", "Task 2"], ["s4", "Scenario 4"], ["s5r1", "S5 Round 1"], ["s5f", "S5 final"]];
   var CASES = [["eco", "Economy only"], ["bus", "Business only"], ["mixed", "Mixed"], ["loaner", "Loaner"]];
   var S = { cred: "", cls: "", view: "times", data: null, version: "", readAt: 0, busy: false, error: "", msg: "" };
@@ -622,6 +624,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   }
   function entryOf(g, item) { var e = S.data.entries[g]; return e && e[item] ? e[item] : null; }
   function wavesOf(g) { return (S.data.waves[g] || []).length; }
+  function pinOf(g) {       // only groups registered on the module's page have their PIN in this class record
+    var r = (S.data.registered_here || []).filter(function (x) { return x.group === g; })[0];
+    return r ? r.pin : "";
+  }
 
   // ---- sign-in -------------------------------------------------------------------------------------------------------
   function storedCred() { try { return localStorage.getItem(CRED_KEY) || sessionStorage.getItem(CRED_KEY) || ""; } catch (e) { return ""; } }
@@ -704,9 +710,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   // ---- the views ---------------------------------------------------------------------------------------------------
   function renderClassBar() {
     var d = S.data, f = d.flags, now = [];
-    if (f.t12_open) now.push("Tasks 1 and 2 open"); if (f.r1_open) now.push("Round 1 open"); if (f.t3_open) now.push("Task 3 open");
+    if (f.t12_open) now.push("Tasks 1 and 2 open"); if (f.r1_open) now.push("Scenario 4 and Round 1 open"); if (f.t3_open) now.push("final round open");
     $("class-bar").innerHTML = '<div class="class-bar"><div><label for="class-pick">Class</label><select id="class-pick">' + CLASSES.map(function (c) { return '<option' + (c === S.cls ? " selected" : "") + '>' + esc(c) + '</option>'; }).join("") + '</select></div>' +
-      '<div>' + groups().length + ' groups. Now: ' + (now.length ? esc(now.join(", ")) : "nothing is open") + '. Market: ' + d.market.n + ' passengers, ' + d.market.lima.waves.length + ' teams’ waves' + (/example/i.test(d.market.note || "") ? ' <b>(the made-up example market)</b>' : "") + '.</div>' +
+      '<div>' + groups().length + ' groups. Now: ' + (now.length ? esc(now.join(", ")) : "nothing is open") + '. Data: ' + (/example/i.test(d.market.note || "") ? '<b>the made-up example market</b> (' + d.market.n + ' passengers), as in every rehearsal class' : 'the class’s market (' + d.market.n + ' passengers, a different survey for each of ' + d.market.lima.waves.length + ' groups)') + '.</div>' +
       '<div><a class="button" target="_blank" rel="noopener" href="' + esc(APP_URL + "/im.html?class=" + encodeURIComponent(S.cls)) + '">Open the students’ page</a></div></div>' +
       (S.msg ? '<div class="info" style="margin-bottom:0">' + esc(S.msg) + '</div>' : "");
     $("class-pick").onchange = function () { S.cls = this.value; S.msg = ""; try { localStorage.setItem(CLASS_KEY, S.cls); } catch (e) {} refresh(); };
@@ -726,13 +732,14 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   }
   function renderAnswers() {
     var gs = groups();
-    $("view-answers").innerHTML = '<div class="wide"><table class="grid answers"><thead><tr><th>Group</th>' + ITEMS.map(function (i) { return '<th>' + i[1] + '</th>'; }).join("") + '<th class="num">Waves bought</th><th></th></tr></thead><tbody>' +
+    $("view-answers").innerHTML = '<div class="wide"><table class="grid answers"><thead><tr><th>Group</th><th>PIN</th>' + ITEMS.map(function (i) { return '<th>' + i[1] + '</th>'; }).join("") + '<th class="num">Waves bought</th><th></th></tr></thead><tbody>' +
       gs.map(function (g) {
-        return '<tr><td>' + esc(g) + '</td>' + ITEMS.map(function (i) { var e = entryOf(g, i[0]); return e ? '<td class="yes">' + esc(clockTime(e.ts)) + '</td>' : '<td class="no">–</td>'; }).join("") +
+        return '<tr><td>' + esc(g) + '</td><td>' + (pinOf(g) ? esc(pinOf(g)) : '<span class="caption">Marketplace Laboratory</span>') + '</td>' + ITEMS.map(function (i) { var e = entryOf(g, i[0]); return e ? '<td class="yes">' + esc(clockTime(e.ts)) + '</td>' : '<td class="no">–</td>'; }).join("") +
           '<td class="num">' + wavesOf(g) + '</td><td>' + (wavesOf(g) ? '<button type="button" class="small" data-reopen="' + esc(g) + '">Take the waves back</button>' : "") + '</td></tr>';
       }).join("") + '</tbody></table></div>' +
       '<div class="row" style="margin-top:10px"><button type="button" id="answers-csv">Download every answer (CSV)</button><span class="caption">The last answer each group saved; predictions are left out of this file.</span></div>' +
-      '<p class="caption">"Take the waves back" deletes a group’s extra waves (and their cost) and reopens its Task 1, for a group that bought by mistake.</p>';
+      '<p class="caption">"Take the waves back" deletes a group’s extra waves (and their cost) and reopens its Task 1, for a group that bought by mistake.</p>' +
+      '<p class="caption">PIN: shown for a group that registered on this module’s page. A group marked "Marketplace Laboratory" signs in with the PIN it has there.</p>';
     $("answers-csv").onclick = function () {
       var rows = [];
       gs.forEach(function (g) { ITEMS.forEach(function (i) { var e = entryOf(g, i[0]); if (e && i[0] !== "t1a") rows.push([S.cls, g, i[0], new Date(e.ts * 1000).toISOString(), JSON.stringify(e.value)]); }); });

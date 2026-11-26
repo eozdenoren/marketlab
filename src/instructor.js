@@ -289,7 +289,7 @@
     var nq = QUESTIONS.length, graded = QUESTIONS.filter(function (q) { return q.id !== "own"; });
     var h = '<div class="wide"><table class="grid sticky"><thead><tr><th>Group</th><th>Members</th>';
     for (var i = 0; i < nq - 1; i++) h += '<th class="tick">' + (i + 1) + '</th>';
-    h += '<th class="tick">Own</th><th class="num">Pins</th><th>Verified</th><th>Answered</th><th>Last saved</th><th>Debrief notes</th></tr></thead><tbody>';
+    h += '<th class="tick">Own</th><th class="num" title="Number of experiments the group has pinned (the PINs of the groups are under Class set-up)">Pinned</th><th>Verified</th><th>Answered</th><th>Last saved</th><th>Debrief notes</th></tr></thead><tbody>';
     books.forEach(function (bk) {
       var entries = entriesOf(bk), counts = [];
       for (var k = 0; k < nq; k++) counts.push(0);

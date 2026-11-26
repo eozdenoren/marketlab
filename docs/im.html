@@ -165,8 +165,10 @@ body.projector table.grid.board.overall { font-size: 1.15rem; }
 .task .problem { color: #9b1c1c; font-size: 0.92rem; margin: 6px 0; }
 .task .problem ul { margin: 2px 0; padding-left: 20px; }
 .when { background: var(--panel); border-radius: var(--radius); padding: 8px 14px; margin: 10px 0; }
-.when ul { margin: 0; padding-left: 20px; } .when li { margin: 2px 0; }
+.when-row { display: grid; grid-template-columns: 230px 1fr; gap: 2px 16px; padding: 5px 0; }
+.when-row + .when-row { border-top: 1px solid var(--line); }
 .when .gone { color: var(--muted); }
+@media (max-width: 640px) { .when-row { grid-template-columns: 1fr; } }
 .cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin: 8px 0; }
 .case { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; background: var(--panel); }
 .case h3 { margin: 0 0 4px; font-size: 1rem; }
@@ -202,7 +204,7 @@ table.grid.summary { width: auto; } table.grid.summary tr.ref td { color: var(--
 <body>
 <div class="wrap">
   <h1>Bigjet vs. Fastair</h1>
-  <p class="caption">Integrated Module 1: Forecasting, Pricing and Competition. Your data and your answers.</p>
+  <p class="caption">Integrated Module 1: Forecasting, Pricing and Competition.</p>
   <div id="group-panel" class="panel"></div>
   <div id="times"></div>
   <nav class="tabs" id="main-tabs">
@@ -508,7 +510,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   }
   function classLink(code) { return location.origin + location.pathname + "?class=" + encodeURIComponent(code); }
   function when(isoText) {
-    if (!isoText) return "a time to be announced";
+    if (!isoText) return "";
     var d = new Date(isoText);
     return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" }).replace(",", "") + " at " +
            d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/London" });
@@ -523,6 +525,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
     if (h < 48) return " (in " + h + " hour" + (h === 1 ? "" : "s") + (h < 6 ? " " + (m % 60) + " min" : "") + ")";
     return " (in " + Math.floor(h / 24) + " days)";
   }
+  function onDay(isoText) { return isoText ? "on " + when(isoText) : "at a time to be announced"; }
   function numText(v) { return String(v == null ? "" : v).trim(); }
   function numOrText(v) { return C.typedNumber(v); }      // 912, 912.5 and 3,411 are numbers; anything else stays text and is refused by the checks
   function asNum(v) { var x = C.typedNumber(v); return typeof x === "number" ? x : 0; }
@@ -701,14 +704,17 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   function renderTimes() {
     var el = $("times"), st = S.state;
     if (!S.group || !st) { el.innerHTML = ""; return; }
-    var sc = st.schedule || {}, f = st.flags, line = function (label, t, gone) { return '<li' + (gone ? ' class="gone"' : "") + '>' + label + ": <b>" + esc(when(t)) + "</b>" + (gone ? "" : esc(left(t))) + "</li>"; };
-    var rows = [];
-    if (!f.lima) rows.push(line("Tasks 1 and 2 open", sc.open));
-    rows.push(line("Tasks 1 and 2 due", sc.t12_due, f.t12_closed));
-    if (!f.t3) rows.push(line("Task 3 released", sc.t3_open));
-    rows.push(line("Scenario 5, Round 1 due", sc.r1_due, f.t3 && !f.r1_open));
-    rows.push(line("Task 3 due (Scenario 4 and the final round of Scenario 5)", sc.t3_due, f.t3_closed));
-    el.innerHTML = '<div class="when"><ul>' + rows.join("") + '</ul></div>';
+    var sc = st.schedule || {}, f = st.flags;
+    var due = function (t, closed) {
+      if (closed) return '<span class="gone">closed' + (t ? " since " + esc(when(t)) : "") + '</span>';
+      return t ? 'due <b>' + esc(when(t)) + '</b>' + esc(left(t)) : 'deadline to be announced';
+    };
+    var cap = function (x) { return x.replace(/^(<span class="gone">)?([a-z])/, function (_, a, b) { return (a || "") + b.toUpperCase(); }); };
+    var lima = f.lima ? cap(due(sc.t12_due, f.t12_closed)) : (sc.open ? 'Open from <b>' + esc(when(sc.open)) + '</b>' + esc(left(sc.open)) + (sc.t12_due ? '; due <b>' + esc(when(sc.t12_due)) + '</b>' : "") : 'Opening time to be announced');
+    var nairobi = f.t3 ? '<div>Scenario 4 and Scenario 5, Round 1: ' + due(sc.r1_due, !f.r1_open) + '</div><div>Scenario 5, final round: ' + due(sc.t3_due, f.t3_closed) + '</div>'
+                       : (sc.t3_open ? 'Released on <b>' + esc(when(sc.t3_open)) + '</b>' + esc(left(sc.t3_open)) : 'Release time to be announced');
+    el.innerHTML = '<div class="when"><div class="when-row"><div><b>Tasks 1 and 2</b> (Lima route)</div><div>' + lima + '</div></div>' +
+      '<div class="when-row"><div><b>Task 3</b> (Nairobi route)</div><div>' + nairobi + '</div></div></div>';
   }
 
   // ---- shared pieces ------------------------------------------------------------------------------------------------
@@ -769,8 +775,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   }
   function partA(open, closedWhy) {
     var st = S.state, e = entry("t1a"), pd = S.pending, kept = loadStored(t1aKey());
-    var html = '<div class="task"><h2>Task 1, Part A: predicted valuations ' + badge(open, closedWhy) + '</h2>' +
-      '<p>Upload <b>one CSV file</b> with your predicted valuations for all ' + st.n + ' passengers in lima_passengers.csv.</p>' +
+    var html = '<div class="task"><h2>Task 1, Part A: predicted valuations ' + badge(open, closedWhy) + '</h2>';
+    if (open) html += '<p>Upload <b>one CSV file</b> with your predicted valuations for all ' + st.n + ' passengers in lima_passengers.csv.</p>' +
       '<ul class="format"><li>The first line names the columns: <code>observation</code>, <code>economy_valuation</code>, <code>business_valuation</code>.</li>' +
       '<li>Then one line for each passenger. <code>observation</code> is the passenger’s number in lima_passengers.csv, from 1 to ' + st.n + '. The lines can be in any order.</li>' +
       '<li>A valuation is a plain number in dollars, such as <code>1047.5</code>. Do not write <code>$1,047.50</code>.</li></ul>' +
@@ -778,24 +784,25 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
       '<pre class="example">observation,economy_valuation,business_valuation\n1,1047.5,3643.2\n2,975,3366\n3,1022.25,3300</pre>' +
       '<p class="caption">The template has the first line and the passenger numbers in place. In R, <code>write.csv(your_table, "predictions.csv", row.names = FALSE)</code> writes a table with these three columns in the right form. In Excel, use Save As and choose CSV. ' +
       'The app checks your file, shows you what it has read, and saves nothing until you confirm.</p>' +
-      '<div class="downloads"><button type="button" id="dl-template">Download the template</button></div>';
-    if (open && !pd) html += '<div class="row"><label for="t1a-file" style="margin:0">Your file:</label><input type="file" id="t1a-file" accept=".csv,text/csv,text/plain"' + (S.busy.t1a ? " disabled" : "") + '></div>';
+      '<div class="downloads"><button type="button" id="dl-template">Download the template</button>' +
+      (pd ? "" : '<button type="button" class="primary" id="t1a-pick"' + (S.busy.t1a ? " disabled" : "") + '>Upload your predictions</button><input type="file" id="t1a-file" accept=".csv,text/csv,text/plain" hidden>') + '</div>';
+    else html += '<p><b>' + (st.task1_closed ? "Your group has bought a survey wave, so your Task 1 answers are final. You can no longer upload predictions." : "The deadline has passed. Predictions can no longer be uploaded.") + '</b></p>';
     if (open && pd) {
       html += '<div class="preview"><p><b>This is what the app read from ' + esc(pd.name) + '. Nothing is saved yet.</b> Check that these are the numbers you meant, then save.</p>' + summaryHtml(pd.summary) +
         pd.warnings.map(function (w) { return '<div class="warn">' + esc(w) + '</div>'; }).join("") +
         '<div class="row" style="margin-top:8px"><button type="button" class="primary" id="t1a-confirm">Save these predictions</button><button type="button" id="t1a-discard">Discard this file</button></div></div>';
     }
-    html += '<p>' + (e ? '<span class="saved" style="margin-left:0">Saved: predictions for ' + e.rows + ' passengers, ' + esc(clockTime(e.ts)) + '.</span>' + (open ? ' <span class="caption">Upload a new file to replace them.</span>' : "") : '<span class="caption">No predictions saved yet.</span>') + '</p>';
+    html += '<p>' + (e ? '<span class="saved" style="margin-left:0">Saved: predictions for ' + e.rows + ' passengers, ' + esc(clockTime(e.ts)) + '.</span>' + (open ? ' <span class="caption">Upload again to replace them.</span>' : "") : '<span class="caption">No predictions saved yet.</span>') + '</p>';
     if (e && !pd && kept && kept.ts === e.ts && kept.summary) html += '<p class="caption">What was saved' + (kept.name ? " (from " + esc(kept.name) + ")" : "") + ':</p>' + summaryHtml(kept.summary);
     return html + message("t1a") + '</div>';
   }
   function dataSection() {
     var st = S.state, w = st.wave;
-    if (!S.lima) return '<div class="task"><h2>Your data</h2><p class="caption">Fetching your data…</p></div>';
-    return '<div class="task"><h2>Your data</h2>' +
-      '<p>Two files. The first is the same for every team; the second is your team’s own survey: <b>' + S.lima.survey.length + ' replies</b>' + (w.bought ? " (your first wave of " + w.first + " and " + w.bought + " extra wave" + (w.bought === 1 ? "" : "s") + " of " + w.size + ")" : "") + '.</p>' +
-      '<div class="downloads"><button type="button" class="primary" id="dl-passengers">Download lima_passengers.csv</button><button type="button" class="primary" id="dl-survey">Download lima_survey.csv</button></div>' +
-      '<p class="caption">lima_passengers.csv: the characteristics of all ' + st.n + ' potential passengers. lima_survey.csv: the passengers who replied to your survey, with their valuations for an economy seat and a business-class seat.</p></div>';
+    if (!S.lima) return '<div class="task"><h2>Data</h2><p class="caption">Fetching the data…</p></div>';
+    return '<div class="task"><h2>Data</h2>' +
+      '<p><b>lima_passengers.csv</b> has the characteristics of all ' + st.n + ' potential passengers. It is the same for every team.</p>' +
+      '<p><b>lima_survey.csv</b> has the <b>' + S.lima.survey.length + ' passengers</b> who replied to your team’s survey' + (w.bought ? " (your first wave of " + w.first + " and " + w.bought + " extra wave" + (w.bought === 1 ? "" : "s") + " of " + w.size + ")" : "") + ', with their valuations for an economy seat and a business-class seat. Each team has a different survey.</p>' +
+      '<div class="downloads"><button type="button" class="primary" id="dl-passengers">Download lima_passengers.csv</button><button type="button" class="primary" id="dl-survey">Download lima_survey.csv</button></div></div>';
   }
   function task1Section() {
     var st = S.state, open = flag("t12_open") && !st.task1_closed, fp = st.forecast_prices, d = S.draft.t1b || fromSaved("t1b");
@@ -813,8 +820,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   }
   function wavesSection() {
     var st = S.state, w = st.wave, can = flag("t12_open") && w.bought < w.max, ready = !!entry("t1a") && !!entry("t1b");
-    var html = '<div class="task"><h2>More survey replies</h2>' +
-      '<p>Each extra wave adds <b>' + w.size + ' replies</b> to your survey and costs Bigjet <b>' + money(w.cost) + ' per weekly flight</b>, taken off your realised profit in every scenario of Task 2. Up to ' + w.max + ' extra waves.</p>' +
+    var html = '<div class="task"><h2>Task 2: buying more survey replies (optional)</h2>' +
+      '<p>Before you make your recommendations, your team can buy up to ' + w.max + ' extra waves of the survey. Each wave adds <b>' + w.size + ' replies</b> to lima_survey.csv and costs Bigjet <b>' + money(w.cost) + ' per weekly flight</b>, taken off your realised profit in every scenario of Task 2.</p>' +
       '<p><b>Finish Task 1 first.</b> You can buy a wave only after you have saved your Task 1 answers (the predictions and the forecast). When you buy, those answers become final: they are the ones scored, and you can no longer change them.</p>' +
       '<p>Bought so far: <b>' + w.bought + ' of ' + w.max + '</b>' + (w.bought ? ", costing " + money(w.bought * w.cost) + " per weekly flight" : "") + '.</p>';
     if (can) html += ready ? '<div class="row"><button type="button" id="buy"' + (S.busy.buy ? " disabled" : "") + '>Buy extra wave ' + (w.bought + 1) + ' for ' + money(w.cost) + '</button></div>'
@@ -860,9 +867,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
   function renderLima() {
     var el = $("tab-lima"), st = S.state;
     if (S.classInvalid) { el.innerHTML = ""; return; }
-    if (!S.group) { el.innerHTML = '<div class="info">Sign in with your group number and PIN to download your data and enter your answers.</div>'; return; }
+    if (!S.group) { el.innerHTML = '<div class="info">Sign in with your group number and PIN to download the data and enter your answers.</div>'; return; }
     if (!st) { el.innerHTML = '<p class="caption">Reading the class record…</p>'; return; }
-    if (!st.flags.lima) { el.innerHTML = '<div class="info">Tasks 1 and 2 open on ' + esc(when(st.schedule.open)) + '. Your data will be here then.</div>'; return; }
+    if (!st.flags.lima) { el.innerHTML = '<div class="info">Tasks 1 and 2 open ' + esc(onDay(st.schedule.open)) + '. The data will be here then.</div>'; return; }
     el.innerHTML = resultsT12() + dataSection() + task1Section() + wavesSection() + task2Section();
     bindLima();
   }
@@ -871,6 +878,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
     if ($("dl-passengers")) $("dl-passengers").onclick = function () { download("lima_passengers.csv", passengersCsv()); };
     if ($("dl-survey")) $("dl-survey").onclick = function () { download("lima_survey.csv", surveyCsv()); };
     if ($("dl-template")) $("dl-template").onclick = function () { download("lima_predictions_template.csv", templateCsv()); };
+    if ($("t1a-pick")) $("t1a-pick").onclick = function () { $("t1a-file").click(); };
     if ($("t1a-file")) $("t1a-file").onchange = function () {
       var file = this.files && this.files[0];
       if (!file) return;
@@ -985,13 +993,13 @@ if (typeof module !== "undefined" && module.exports) module.exports = IMCore;
     if (S.classInvalid) { el.innerHTML = ""; return; }
     if (!S.group) { el.innerHTML = '<div class="info">Sign in with your group number and PIN.</div>'; return; }
     if (!st) { el.innerHTML = '<p class="caption">Reading the class record…</p>'; return; }
-    if (!st.flags.t3) { el.innerHTML = '<div class="info">Task 3 is released on ' + esc(when(st.schedule.t3_open)) + '. The Nairobi data and the two scenarios will be here then.</div>'; return; }
+    if (!st.flags.t3) { el.innerHTML = '<div class="info">Task 3 is released ' + esc(onDay(st.schedule.t3_open)) + '. The Nairobi data and the two scenarios will be here then.</div>'; return; }
     var open = flag("t3_open"), r1 = flag("r1_open");
     el.innerHTML = resultsFinal() +
-      '<div class="task"><h2>The Nairobi data</h2>' + (S.nairobi ? '<div class="downloads"><button type="button" class="primary" id="dl-nairobi">Download nairobi_valuations.csv</button></div><p class="caption">The valuations of all ' + st.n + ' passengers on the Nairobi route, for an economy seat and a business-class seat. The same for every team.</p>' : '<p class="caption">Fetching the data…</p>') + '</div>' +
-      '<div class="task"><h2>Scenario 4: Fastair enters with an all-economy flight ' + badge(open) + '</h2><p>Fastair is a well-run airline that offers economy seats only. It uses two LBS professors as consultants! Submitted once.</p>' + seatsForm("s4", open, "Save Scenario 4") + '</div>' +
+      '<div class="task"><h2>Data</h2>' + (S.nairobi ? '<p><b>nairobi_valuations.csv</b> has the valuations of all ' + st.n + ' passengers on the Nairobi route, for an economy seat and a business-class seat. It is the same for every team.</p><div class="downloads"><button type="button" class="primary" id="dl-nairobi">Download nairobi_valuations.csv</button></div>' : '<p class="caption">Fetching the data…</p>') + '</div>' +
+      '<div class="task"><h2>Scenario 4: Fastair enters with an all-economy flight ' + badge(r1) + '</h2><p>Fastair is a well-run airline that offers economy seats only. It uses two LBS professors as consultants! Scenario 4 has one round, due together with Round 1 of Scenario 5.</p>' + seatsForm("s4", r1, "Save Scenario 4") + '</div>' +
       '<div class="task"><h2>Scenario 5, Round 1 ' + badge(r1) + '</h2><p>Fastair is run by the other teams: your plan is matched with every other team’s plan in turn, and your result is the average.</p>' + seatsForm("s5r1", r1, "Save Round 1") +
-      (flag("r1_shown") ? fieldResult("r1", "Round 1") : (r1 ? "" : '<p class="caption">Round 1’s results appear here on ' + esc(when(st.schedule.r1_show)) + '.</p>')) + '</div>' +
+      (flag("r1_shown") ? fieldResult("r1", "Round 1") : (r1 ? "" : '<p class="caption">Round 1’s results appear here ' + esc(onDay(st.schedule.r1_show)) + '.</p>')) + '</div>' +
       '<div class="task"><h2>Scenario 5, final round ' + badge(open) + '</h2><p>You may keep your Round 1 plan or change it. The results are announced at the closing session.</p>' +
       (open && entry("s5r1") && !entry("s5f") ? '<p><button type="button" class="small" id="copy-r1">Start from my Round 1 plan</button></p>' : "") + seatsForm("s5f", open, "Save the final round") + '</div>';
     bindNairobi();

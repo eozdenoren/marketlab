@@ -1,4 +1,4 @@
-// ==== INTEGRATED MODULE SCRIPT, VERSION 1 (21 Nov 2026): first version ====
+// ==== INTEGRATED MODULE SCRIPT, VERSION 2 (26 Nov 2026): Scenario 4 is due with Round 1 of Scenario 5; prices cannot be negative ====
 // (The instructor page shows this version number at the bottom once this code is the live deployment.)
 /* Integrated Module app (Bigjet vs. Fastair): class record endpoint (Google Apps Script, bound to the module's own
    Google Sheet). A third script, separate from the Marketplace Laboratory's and the Pricing Laboratory's.
@@ -28,7 +28,7 @@
           s4, s5r1, s5f {qe, qb, profit} (Scenario 4; Scenario 5 round 1 and final round).
    Times (schedule, ISO strings): open (the Lima data and Tasks 1 and 2 open), t12_due, t3_open, r1_due, r1_show,
    t3_due. Tasks 1 and 2 are saved between open and t12_due; buying a survey wave needs complete Task 1 answers and
-   closes Task 1 for the group; s4 and s5f are saved between t3_open and t3_due, s5r1 between t3_open and r1_due;
+   closes Task 1 for the group; s4 and s5r1 are saved between t3_open and r1_due, s5f between t3_open and t3_due;
    from r1_show every group gets the round 1 plans of the other teams, without names.
 
    GET  ?token=<page>&action=check&class=&group=&pin=   -> {status:"new"} | {status:"ok", names, state}
@@ -48,7 +48,7 @@ var GROUPS = "groups", MODULE = "module", ENTRIES = "entries", WAVES = "waves", 
 var TOKEN = "PAGE-TOKEN";          // same value as "token" under "im" in the page's build config
 var ADMIN_TOKEN = "ADMIN-TOKEN";   // instructor page only
 var LOCK_AFTER = 10, LOCK_MINUTES = 15;
-var VERSION = "1 (21 Nov 2026)";   // sent with every reply; the same number as in the first line of this file
+var VERSION = "2 (26 Nov 2026)";   // sent with every reply; the same number as in the first line of this file
 // The Marketplace Laboratory classes whose registrations count for a class of the module (a class not listed here
 // is looked up under its own name).
 var SOURCE_CLASSES = { "CM17AUT26": ["CM03AUT26A", "CM03AUT26B", "CM03AUT26C"] };
@@ -134,7 +134,7 @@ function classGroups(cls) {
     if (!it[0]) return;
     for (var i = 1; i < it[0].length; i++) {
       var g = String(it[0][i][1]);
-      if (it[1].indexOf(String(it[0][i][0])) >= 0 && !seen[g]) { seen[g] = true; out.push(g); }
+      if (it[1].indexOf(String(it[0][i][0])) >= 0 && !seen[g] && groupAllowed(cls, g)) { seen[g] = true; out.push(g); }
     }
   });
   return out;
@@ -237,6 +237,7 @@ function checkValue(item, v) {
       if (a === null || a === undefined) return;
       some = true;
       if (!planOk(a, c[1], c[2])) err = "seats must be whole numbers, prices and the predicted profit numbers";
+      else if (["p", "pe", "pb"].some(function (k) { return a[k] !== undefined && (a[k] < 0 || a[k] > 1e6); })) err = "a price must be between 0 and 1,000,000 dollars";
       else if (c[0] === "loaner" && spaceOf(a) > MARKET.costs.loanerM2 + 1e-9) err = "the loaner's seats need more than its " + MARKET.costs.loanerM2 + " square metres";
     });
     return err || (some ? "" : "no answers");
@@ -407,7 +408,7 @@ function doPost(e) {
     if (data.action === "save") {
       var item = String(data.item || "");
       if (ITEMS.indexOf(item) < 0) return reply({ ok: false, error: "unknown item" });
-      var open = item === "s5r1" ? f.r1_open : (item === "s4" || item === "s5f" ? f.t3_open : f.t12_open);
+      var open = item === "s4" || item === "s5r1" ? f.r1_open : (item === "s5f" ? f.t3_open : f.t12_open);
       if (!open) return reply({ ok: false, error: "closed", state: stateOf(cls, group) });
       if ((item === "t1a" || item === "t1b") && bought > 0) return reply({ ok: false, error: "task 1 closed", state: stateOf(cls, group) });
       var problem = checkValue(item, data.value);

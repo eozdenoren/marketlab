@@ -26,7 +26,7 @@ var g2 = who(2, "0001"), g17 = who(17, "4321"), g33 = who(33, "2222");
 // ---- sign-in -------------------------------------------------------------------------------------------------------
 check(get({ action: "state", "class": CLS, token: "nope" }).error === "bad token", "a wrong token is refused");
 var r = get(withAction(g2, "check"));
-check(r.ok && r.status === "ok" && r.names === "Ana, Bo" && /^1 /.test(r.version), "Group 2 signs in with its Marketplace Laboratory PIN (stored as the number 1)");
+check(r.ok && r.status === "ok" && r.names === "Ana, Bo" && /^2 /.test(r.version), "Group 2 signs in with its Marketplace Laboratory PIN (stored as the number 1)");
 check(get(withAction(who(2, "0002"), "check")).error === "bad pin", "a wrong PIN is refused");
 check(get(withAction(g17, "check")).status === "ok" && get(withAction(g33, "check")).status === "ok", "groups of the other two streams sign in too");
 check(get(withAction(who(40, "9999"), "check")).status === "new", "a registration under another class does not count");
@@ -85,6 +85,7 @@ check(r.ok && r.state.wave.bought === 1 && r.state.task1_closed && r.survey.leng
 check(get(withAction(g2, "lima")).survey.length === r.survey.length && get(withAction(g17, "lima")).survey.length === L.waves[0].length, "the wave is the buyer's alone");
 check(post(withAction(g2, "save", { item: "t1b", value: fc })).error === "task 1 closed" && post(withAction(g2, "save", { item: "t1a", value: preds })).error === "task 1 closed", "Task 1 cannot change after a wave is bought");
 check(post(withAction(g2, "save", { item: "t2", value: t2 })).ok, "Task 2 can still change");
+check(/price must be between/.test(post(withAction(g2, "save", { item: "t2", value: { eco: { q: 10, p: -5, profit: 1 } } })).error) && post(withAction(g2, "save", { item: "t2", value: { eco: { q: 10, p: 900, profit: -50 } } })).ok && post(withAction(g2, "save", { item: "t2", value: t2 })).ok, "a negative price is refused; a negative predicted profit is not");
 check(post(withAction(g2, "buy")).ok && post(withAction(g2, "buy")).ok, "the second and third waves");
 r = post(withAction(g2, "buy"));
 check(r.error === "no more waves" && r.state.wave.bought === 3, "three extra waves at most");
@@ -106,6 +107,7 @@ check(/whole numbers/.test(post(withAction(g2, "save", { item: "s4", value: { qe
 check(get(withAction(g2, "field", { round: "r1" })).error === "not shown yet", "round 1's plans are not shown before the time");
 setTimes([-6, -4, -3, -1, 1, 2]);
 check(post(withAction(g2, "save", { item: "s5r1", value: { qe: 1, qb: 1, profit: 1 } })).error === "closed" && post(withAction(g2, "save", { item: "s5f", value: { qe: 18, qb: 3, profit: 1 } })).ok, "round 1 is closed, the final round is still open");
+check(post(withAction(g2, "save", { item: "s4", value: { qe: 1, qb: 1, profit: 1 } })).error === "closed", "Scenario 4 closes with round 1");
 setTimes([-7, -5, -4, -2, -1, 1]);
 var fd = get(withAction(g2, "field", { round: "r1" }));
 check(fd.ok && fd.field.mine.qe === 20 && fd.field.others.length === 2 && fd.field.others[0].qe === 10 && fd.field.others[1].qe === 25 && JSON.stringify(fd).indexOf("Group") < 0, "from the time set, a group gets its plan and the others' plans, smallest first, without names");
