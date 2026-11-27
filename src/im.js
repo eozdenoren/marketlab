@@ -63,17 +63,36 @@
     return ENDPOINT + (ENDPOINT.indexOf("?") >= 0 ? "&" : "?") + "token=" + encodeURIComponent(TOKEN) + "&" + qs;
   }
   function me() { return { "class": S.classCode, group: "Group " + S.group.number, pin: S.group.pin || "" }; }
+  // The class record can be busy for a moment: it answers "busy", or Google answers in its place with an error page.
+  // In both cases nothing was written. A request that gets no proper answer is sent again a few seconds later, up to
+  // `tries` times in all; the waits grow and differ from page to page, so the pages do not all return at once.
+  function asked(send, tries) {
+    var n = 0;
+    function again(err) {
+      n++;
+      if (n >= tries) { if (err && err.message === "busy") return { ok: false, error: "busy" }; throw err; }
+      return new Promise(function (ok) { setTimeout(ok, RETRY_MS * n * (1 + 2 * Math.random())); }).then(go);
+    }
+    function go() {
+      return send().then(function (r) { return r.json(); }).then(function (j) { if (j && j.error === "busy") throw new Error("busy"); return j; }).catch(again);
+    }
+    return go();
+  }
+  var RETRY_MS = window.IM_RETRY_MS || 1000;      // a test sets a shorter wait
   function get(action, extra) {
     var p = me(); p.action = action; Object.keys(extra || {}).forEach(function (k) { p[k] = extra[k]; });
-    return fetch(apiUrl(p)).then(function (r) { return r.json(); });
+    var u = apiUrl(p);
+    return asked(function () { return fetch(u); }, 4);
   }
-  function post(action, extra) {
+  // A save may be sent again: the last answer saved is the one that counts. A purchase or a registration is sent once.
+  function post(action, extra, tries) {
     var b = me(); b.token = TOKEN; b.action = action; Object.keys(extra || {}).forEach(function (k) { b[k] = extra[k]; });
-    return fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(b) }).then(function (r) { return r.json(); });
+    var body = JSON.stringify(b);
+    return asked(function () { return fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body }); }, tries || 1);
   }
   function checkPin(group, cb) {
-    var p = { "class": S.classCode, group: "Group " + group.number, pin: group.pin || "", action: "check" };
-    fetch(apiUrl(p)).then(function (r) { return r.json(); })
+    var p = { "class": S.classCode, group: "Group " + group.number, pin: group.pin || "", action: "check" }, u = apiUrl(p);
+    asked(function () { return fetch(u); }, 4)
       .then(function (j) { cb(j && j.ok ? (j.status === "new" ? "new" : "ok") : (j && /pin/.test(j.error || "") ? "bad" : (j && j.error === "unknown group" ? "nogroup" : "unknown")), j); })
       .catch(function () { cb("unknown", null); });
   }
@@ -83,6 +102,7 @@
     if (e === "task 1 closed") return "Task 1 closed for your group when you bought a survey wave.";
     if (e === "task 1 incomplete") return "Complete Task 1 first: upload your predicted valuations and save your demand forecast.";
     if (e === "no more waves") return "Your group has bought every extra wave there is.";
+    if (e === "busy") return "The class record is busy. Wait a few seconds and try again.";
     if (/bad pin/.test(e)) return "The class record refused the group number and PIN; press Change at the top and enter them again.";
     return e.charAt(0).toUpperCase() + e.slice(1) + ".";
   }
@@ -137,7 +157,7 @@
   var pollTimer = null;
   function schedulePoll() {
     clearTimeout(pollTimer);
-    pollTimer = setTimeout(function () { if (document.hidden) schedulePoll(); else loadState(schedulePoll); }, 45000);
+    pollTimer = setTimeout(function () { if (document.hidden) schedulePoll(); else loadState(schedulePoll); }, 45000 + Math.random() * 30000);
   }
 
   // ---- the group panel (the same sign-in as the other laboratories) --------------------------------------------
@@ -207,7 +227,7 @@
         .then(function (j) {
           if (j && j.ok) { finish(null); return; }
           $("reg-save").disabled = false;
-          errEl.textContent = j && j.error === "taken" ? "Someone has just registered this group number. If it is yours, ask the instructor to reset it." : "Could not register. Try again."; errEl.hidden = false;
+          errEl.textContent = j && j.error === "taken" ? "Someone has just registered this group number. If it is yours, ask the instructor to reset it." : (j && j.error === "busy" ? "The class record is busy. Wait a few seconds and try again." : "Could not register. Try again."); errEl.hidden = false;
         }).catch(function () { $("reg-save").disabled = false; errEl.textContent = "Could not reach the class record. Check the wifi and try again."; errEl.hidden = false; });
     };
   }
@@ -243,9 +263,10 @@
   }
   function save(item, value, key, done) {
     S.busy[key] = true; S.msg[key] = null; render();
-    post("save", { item: item, value: value }).then(function (j) {
+    post("save", { item: item, value: value }, 4).then(function (j) {
       S.busy[key] = false;
-      if (j && j.state) { if (j.ok) S.touched[item] = false; setState(j.state); }
+      if (j && j.ok) S.touched[item] = false;
+      if (j && j.state) setState(j.state); else if (j && j.ok) loadState();
       if (done) done(!!(j && j.ok));
       S.msg[key] = j && j.ok ? { ok: item === "t1a" || item === "t1b" ? "Saved. You can change it until the deadline, or until you buy a survey wave." : "Saved. You can change it until the deadline." } : { errors: [errorText(j && j.error)] };
       render();
@@ -449,11 +470,11 @@
       S.busy.buy = true; S.msg.buy = null; render();
       post("buy").then(function (j) {
         S.busy.buy = false;
-        if (j && j.state) setState(j.state);
+        if (j && j.state) setState(j.state); else loadState();
         if (j && j.ok) { if (S.lima) S.lima.survey = j.survey; S.msg.t1a = null; S.msg.t1b = null; S.msg.buy = { ok: "Wave bought: your survey now has " + j.survey.length + " replies. Download lima_survey.csv again." }; }
         else S.msg.buy = { errors: [errorText(j && j.error)] };
         render();
-      }).catch(function () { S.busy.buy = false; S.msg.buy = { errors: ["Could not reach the class record. Nothing was bought; try again."] }; render(); });
+      }).catch(function () { S.busy.buy = false; S.msg.buy = { errors: ["Could not reach the class record. Look at “Bought so far” before you try again: the wave may have been bought."] }; S.lima = null; render(); loadState(); });
     };
   }
   function clean3(a) { return { best: numOrText(a.best), low: numOrText(a.low), high: numOrText(a.high) }; }

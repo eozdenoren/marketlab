@@ -26,7 +26,7 @@ var g2 = who(2, "0001"), g17 = who(17, "4321"), g33 = who(33, "2222");
 // ---- sign-in -------------------------------------------------------------------------------------------------------
 check(get({ action: "state", "class": CLS, token: "nope" }).error === "bad token", "a wrong token is refused");
 var r = get(withAction(g2, "check"));
-check(r.ok && r.status === "ok" && r.names === "Ana, Bo" && /^2 /.test(r.version), "Group 2 signs in with its Marketplace Laboratory PIN (stored as the number 1)");
+check(r.ok && r.status === "ok" && r.names === "Ana, Bo" && /^3 /.test(r.version), "Group 2 signs in with its Marketplace Laboratory PIN (stored as the number 1)");
 check(get(withAction(who(2, "0002"), "check")).error === "bad pin", "a wrong PIN is refused");
 check(get(withAction(g17, "check")).status === "ok" && get(withAction(g33, "check")).status === "ok", "groups of the other two streams sign in too");
 check(get(withAction(who(40, "9999"), "check")).status === "new", "a registration under another class does not count");
@@ -139,6 +139,71 @@ check(post({ token: "Sesame-42", action: "release", "class": CLS, key: "t12", re
 check(post({ token: "Sesame-42", action: "release", "class": CLS, key: "zz", results: {} }).ok === false, "an unknown release is refused");
 check(post({ token: "Sesame-42", action: "reopen", "class": CLS, group: "Group 2" }).removed === 3 && get(withAction(g2, "state")).state.wave.bought === 0, "the instructor can take a group's waves back");
 check(post({ token: "Sesame-42", action: "reset", "class": CLS, group: "Group 40" }).reset === true && get(withAction(who(40, "5555"), "check")).status === "new", "the instructor can clear a registration made here");
+// ---- load: the cache, a busy script, the arrival time ------------------------------------------------------------
+function plain(st) { st = JSON.parse(JSON.stringify(st)); delete st.now; return JSON.stringify(st); }
+function g17t2() { return get(withAction(g17, "state")).state.entries.t2.value.mixed.qb; }
+setTimes([-1, 2, 3, 4, 5, 6]);
+get(withAction(g17, "state"));
+var reads = F.stats.reads, propReads = F.stats.props;
+r = get(withAction(g17, "state")); get(withAction(g17, "check")); get(withAction(g17, "lima")); get({ action: "state", "class": CLS });
+check(r.ok && F.stats.reads === reads && F.stats.props === propReads, "once the cache is warm a page's requests read neither the sheet nor a script property");
+reads = F.stats.reads;
+r = post(withAction(g17, "save", { item: "t2", value: t2 }));
+check(r.ok && r.state.entries.t2.value.mixed.qb === 30 && F.stats.reads - reads === 1, "a save reads the class's times and nothing else");
+reads = F.stats.reads;
+check(g17t2() === 30 && F.stats.reads === reads, "the saved answer shows at once, from the cache");
+var warm = plain(get(withAction(g17, "state")).state); S.cache.clear();
+check(plain(get(withAction(g17, "state")).state) === warm, "the cached state is the state read from the sheet");
+// a reading that reaches the cache late: a page reads the sheet, a save lands meanwhile, the page's old reading is cached after it
+var t2b = JSON.parse(JSON.stringify(t2)); t2b.mixed.qb = 29; t2b.mixed.qe = 11;
+S.cache.expire(/^val:rec:CM17AUT26:Group 17$/);
+var readRecord = S.ctx.readRecord;
+S.ctx.readRecord = function (c, g, m) { var rec = readRecord(c, g, m); S.ctx.readRecord = readRecord; post(withAction(g17, "save", { item: "t2", value: t2b })); return rec; };
+get(withAction(g17, "state"));
+check(S.ctx.readRecord === readRecord && g17t2() === 29, "a reading taken before a save is not used after it");
+// the sheet edited by hand
+var t2c = JSON.parse(JSON.stringify(t2)); t2c.mixed.qb = 28; t2c.mixed.qe = 12;
+own.sheets.entries.rows.push([Date.now() / 1000, CLS, "Group 17", "t2", JSON.stringify(t2c)]);
+check(g17t2() === 29, "an edit of the sheet by hand does not show at once");
+check(get({ token: "Sesame-42", action: "admin", "class": CLS }).entries["Group 17"].t2.value.mixed.qb === 28, "the instructor page always reads the sheet");
+setTimes([-1, 2, 3, 4, 5, 6]);
+check(g17t2() === 28, "saving the times again makes every page read the sheet");
+// Google refuses a read, or the turn to write does not come
+S.cache.clear();
+var rowsBefore = own.sheets.entries.rows.length;
+F.trouble.read = function () { throw new Error("Too many simultaneous invocations: Spreadsheets"); };
+r = get(withAction(g17, "check"));
+check(r.ok === false && r.error === "busy" && /simultaneous/.test(r.detail) && /^3 /.test(r.version), "when Google refuses a read the script says it is busy, not that the PIN is wrong");
+check(post(withAction(g17, "save", { item: "t2", value: t2 })).error === "busy" && post(withAction(g17, "buy")).error === "busy" && own.sheets.entries.rows.length === rowsBefore, "a busy script writes nothing");
+F.trouble.read = null;
+check(get(withAction(g17, "check")).status === "ok" && g17t2() === 28, "and answers again afterwards");
+S.lock.wait = function () { throw new Error("Lock timeout: another process was holding the lock for too long."); };
+r = post(withAction(g17, "save", { item: "t2", value: t2 }));
+check(r.error === "busy" && /Lock/.test(r.detail) && own.sheets.entries.rows.length === rowsBefore, "a save whose turn does not come in time is refused as busy and nothing is written");
+S.lock.wait = null;
+F.trouble.write = function (name) { if (name === "entries") throw new Error("Service Spreadsheets timed out"); };
+check(post(withAction(g17, "save", { item: "t2", value: t2 })).error === "busy", "a write that Google refuses is reported as busy");
+F.trouble.write = null;
+// Task 1, the waves and the cache
+check(post(withAction(g17, "save", { item: "t1a", value: preds })).ok && post(withAction(g17, "save", { item: "t1b", value: fc })).ok, "Group 17 completes Task 1");
+r = post(withAction(g17, "buy"));
+check(r.ok && r.state.wave.bought === 1 && r.state.task1_closed && get(withAction(g17, "lima")).survey.length === L.waves[0].length + L.extra[0][0].length && post(withAction(g17, "save", { item: "t1b", value: fc })).error === "task 1 closed", "a wave bought shows at once: the survey grows and Task 1 is closed");
+check(post({ token: "Sesame-42", action: "reopen", "class": CLS, group: "Group 17" }).removed === 1 && get(withAction(g17, "state")).state.wave.bought === 0 && get(withAction(g17, "lima")).survey.length === L.waves[0].length && post(withAction(g17, "save", { item: "t1b", value: fc })).ok, "after the instructor takes the wave back Task 1 is open again at once");
+// a save counts from its arrival, not from the moment its turn comes
+post({ token: "Sesame-42", action: "schedule", "class": CLS, schedule: { open: iso(-1), t12_due: new Date(Date.now() + 200).toISOString(), t3_open: iso(3), r1_due: iso(4), r1_show: iso(5), t3_due: iso(6) } });
+S.lock.wait = function () { var end = Date.now() + 500; while (Date.now() < end) {} };
+r = post(withAction(g17, "save", { item: "t2", value: t2 }));
+S.lock.wait = null;
+check(r.ok && r.state.flags.t12_closed && g17t2() === 30, "a save that arrives before the deadline counts, even if its turn comes after it");
+check(post(withAction(g17, "save", { item: "t2", value: t2b })).error === "closed" && g17t2() === 30, "a save that arrives after the deadline is refused");
+// the plans of a round
+setTimes([-7, -5, -4, -2, -1, 1]);
+get(withAction(g2, "field", { round: "r1" })); reads = F.stats.reads;
+fd = get(withAction(g17, "field", { round: "r1" }));
+check(fd.ok && fd.field.mine.qe === 25 && fd.field.others.length === 2 && F.stats.reads === reads, "round 1's plans are read from the sheet once, not for every group");
+check(get({ action: "state", "class": new Array(42).join("X") }).error === "class required", "an over-long class code is refused");
+check(S.cache.keys().every(function (k) { return k.length < 100; }), "the cache's keys are short");
+
 var bad = 0; for (var i = 0; i < 12; i++) if (get({ token: "wrong-" + i, action: "admin", "class": CLS }).error === "locked") bad++;
 check(bad > 0 && get({ token: "Sesame-42", action: "admin", "class": CLS }).error === "locked", "ten wrong passwords lock the password out");
 

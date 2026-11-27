@@ -1,4 +1,4 @@
-// ==== INTEGRATED MODULE SCRIPT, VERSION 2 (26 Nov 2026): Scenario 4 is due with Round 1 of Scenario 5; prices cannot be negative ====
+// ==== INTEGRATED MODULE SCRIPT, VERSION 3 (27 Nov 2026): most requests are answered from the script's cache, not the sheet; a busy script says so; a save counts from its arrival ====
 // (The instructor page shows this version number at the bottom once this code is the live deployment.)
 /* Integrated Module app (Bigjet vs. Fastair): class record endpoint (Google Apps Script, bound to the module's own
    Google Sheet). A third script, separate from the Marketplace Laboratory's and the Pricing Laboratory's.
@@ -30,6 +30,16 @@
    t3_due. Tasks 1 and 2 are saved between open and t12_due; buying a survey wave needs complete Task 1 answers and
    closes Task 1 for the group; s4 and s5r1 are saved between t3_open and r1_due, s5f between t3_open and t3_due;
    from r1_show every group gets the round 1 plans of the other teams, without names.
+   A save or a purchase counts from the moment it reaches the script, not from the moment its turn comes.
+
+   Load. A page asks for its group's state when it opens and about once a minute after that. Reading the sheet takes
+   seconds, and Google refuses every request in flight when too many read it at once ("Too many simultaneous
+   invocations: Spreadsheets"), so the times, the registrations and each group's saved answers are kept in the
+   script's cache (see "the script's cache" below) and the sheet is read only when the cache has nothing current.
+   Writes still go to the sheet, one at a time. When the script cannot answer (its turn did not come within 50
+   seconds, or Google refused a read) the reply is {ok:false, error:"busy"} and nothing has been written; the page
+   tries again by itself. After editing the sheet by hand, the pages follow within 10 minutes, or at once when the
+   times are saved again on the instructor page.
 
    GET  ?token=<page>&action=check&class=&group=&pin=   -> {status:"new"} | {status:"ok", names, state}
         ?token=<page>&action=state&class=[&group=&pin=] -> {state}: times, what is open, the group's saved answers
@@ -48,7 +58,8 @@ var GROUPS = "groups", MODULE = "module", ENTRIES = "entries", WAVES = "waves", 
 var TOKEN = "PAGE-TOKEN";          // same value as "token" under "im" in the page's build config
 var ADMIN_TOKEN = "ADMIN-TOKEN";   // instructor page only
 var LOCK_AFTER = 10, LOCK_MINUTES = 15;
-var VERSION = "2 (26 Nov 2026)";   // sent with every reply; the same number as in the first line of this file
+var LOCK_WAIT_MS = 50000;         // how long a save waits for its turn (a save holds its turn for about a second)
+var VERSION = "3 (27 Nov 2026)";   // sent with every reply; the same number as in the first line of this file
 // The Marketplace Laboratory classes whose registrations count for a class of the module (a class not listed here
 // is looked up under its own name).
 var SOURCE_CLASSES = { "CM17AUT26": ["CM03AUT26A", "CM03AUT26B", "CM03AUT26C"] };
@@ -74,11 +85,13 @@ function groupAllowed(cls, group) {
   return max === undefined || (groupNumber(group) >= 1 && groupNumber(group) <= max);
 }
 
+var BOOK = {};                     // the tabs already looked up while answering this request
 function sheet(name, header) {
+  if (BOOK[name]) return BOOK[name];
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
   if (sh.getLastRow() === 0) sh.appendRow(header);
-  return sh;
+  return (BOOK[name] = sh);
 }
 function groupsSheet() { return sheet(GROUPS, ["class", "group", "pin", "names", "registered"]); }
 function moduleSheet() { return sheet(MODULE, ["class", "schedule", "released", "updated"]); }
@@ -86,16 +99,53 @@ function entriesSheet() { return sheet(ENTRIES, ["ts", "class", "group", "item",
 function wavesSheet() { return sheet(WAVES, ["ts", "class", "group", "wave"]); }
 function resultsSheet() { return sheet(RESULTS, ["class", "key", "group", "value", "updated"]); }
 
-var MARKETLAB_CACHE_SECONDS = 120;
+// ---- the script's cache ------------------------------------------------------------------------------------------
+// What the sheet says is kept here so that most requests do not read the sheet. A cached reading counts only while
+// its mark is the current one. Whoever writes to the sheet sets a new mark afterwards (newMark, or cacheWrite with
+// the new reading), so a reading taken before a write is never used after it, even if it reaches the cache late.
+var CACHE = null;
+function cache() { return CACHE || (CACHE = CacheService.getScriptCache()); }
+function cachePut(key, obj, seconds) { try { cache().put(key, JSON.stringify(obj), seconds); } catch (err) {} }
+function cacheGet(key) { try { var s = cache().get(key); return s ? JSON.parse(s) : null; } catch (err) { return null; } }
+function newMark(key) {
+  var mark = String(Date.now()) + "-" + Math.floor(Math.random() * 1e9);
+  try { cache().put("mark:" + key, mark, 21600); } catch (err) { try { cache().remove("val:" + key); } catch (err2) {} }
+  return mark;
+}
+function cacheWrite(key, seconds, v) { cachePut("val:" + key, { mark: newMark(key), v: v }, seconds); }
+function cachedRead(key, seconds, read, valid) {
+  var mark = "0", hit = null;
+  try {
+    var got = cache().getAll(["mark:" + key, "val:" + key]) || {};
+    mark = String(got["mark:" + key] || "0");
+    hit = got["val:" + key] ? JSON.parse(got["val:" + key]) : null;
+  } catch (err) { hit = null; }
+  if (hit && hit.mark === mark && (!valid || valid(hit.v))) return hit.v;
+  var v = read();
+  cachePut("val:" + key, { mark: mark, v: v }, seconds);
+  return v;
+}
+var MARKETLAB_CACHE_SECONDS = 300, GROUPS_CACHE_SECONDS = 300, MODULE_CACHE_SECONDS = 30, RECORD_CACHE_SECONDS = 600, PLANS_CACHE_SECONDS = 60;
+// The Marketplace Laboratory's registrations. If its sheet cannot be read the request fails (the page tries again):
+// a group must not be told that its PIN is wrong, or that it is not registered, because Google was busy.
+// The script property is read only when the cache has nothing: Google allows 50,000 property reads a day, and the
+// pages of a class ask for their state more often than that.
 function marketlabGroupsRows() {
-  var ref = PropertiesService.getScriptProperties().getProperty("MARKETLAB_SHEET");
-  if (!ref) return null;
-  var cache = CacheService.getScriptCache(), hit = cache.get("marketlab-groups");
-  if (hit) { try { return JSON.parse(hit); } catch (err) {} }
-  var m = /\/d\/([A-Za-z0-9_-]+)/.exec(ref), id = m ? m[1] : String(ref).trim(), rows;
-  try { var sh = SpreadsheetApp.openById(id).getSheetByName("groups"); rows = sh ? sh.getDataRange().getValues() : []; } catch (err) { return null; }
-  try { cache.put("marketlab-groups", JSON.stringify(rows), MARKETLAB_CACHE_SECONDS); } catch (err) {}
+  var hit = cacheGet("marketlab-groups-3");
+  if (hit) return hit.rows;
+  var ref = PropertiesService.getScriptProperties().getProperty("MARKETLAB_SHEET"), rows = null;
+  if (ref) {
+    var m = /\/d\/([A-Za-z0-9_-]+)/.exec(ref), id = m ? m[1] : String(ref).trim();
+    var sh = SpreadsheetApp.openById(id).getSheetByName("groups");
+    rows = (sh ? sh.getDataRange().getValues() : []).map(function (r) { return [r[0], r[1], r[2], String(r[3] === undefined || r[3] === null ? "" : r[3]).slice(0, 300), r[4]]; });
+  }
+  cachePut("marketlab-groups-3", { rows: rows }, MARKETLAB_CACHE_SECONDS);
   return rows;
+}
+// The registrations made on the module's own page.
+function ownGroupsRows(fresh) {
+  if (fresh) return groupsSheet().getDataRange().getValues();
+  return cachedRead("own-groups", GROUPS_CACHE_SECONDS, function () { return groupsSheet().getDataRange().getValues(); });
 }
 function adminStatus(token) {
   if (token === undefined || token === null || token === "" || token === TOKEN) return "no";
@@ -121,16 +171,16 @@ function findGroupIn(values, classes, group, source) {
   return null;
 }
 // The Marketplace Laboratory's registration first (the number and PIN the group already has), then this sheet's.
-function findGroup(cls, group) {
-  return findGroupIn(marketlabGroupsRows(), SOURCE_CLASSES[cls] || [cls], group, "marketlab") || findGroupIn(groupsSheet().getDataRange().getValues(), [cls], group, "module");
+function findGroup(cls, group, fresh) {
+  return findGroupIn(marketlabGroupsRows(), SOURCE_CLASSES[cls] || [cls], group, "marketlab") || findGroupIn(ownGroupsRows(fresh), [cls], group, "module");
 }
 function pinOk(cls, group, pin) {
   var g = findGroup(cls, group);
   return !!g && g.pin === String(pin || "");
 }
-function classGroups(cls) {
+function classGroups(cls, own) {
   var seen = {}, out = [];
-  [[marketlabGroupsRows(), SOURCE_CLASSES[cls] || [cls]], [groupsSheet().getDataRange().getValues(), [cls]]].forEach(function (it) {
+  [[marketlabGroupsRows(), SOURCE_CLASSES[cls] || [cls]], [own || ownGroupsRows(true), [cls]]].forEach(function (it) {
     if (!it[0]) return;
     for (var i = 1; i < it[0].length; i++) {
       var g = String(it[0][i][1]);
@@ -144,20 +194,28 @@ function groupNumber(group) { var m = /(\d+)\s*$/.exec(String(group || "")); ret
 function teamIndex(group) { var n = MARKET.lima.waves.length; return ((groupNumber(group) - 1) % n + n) % n; }
 
 // ---- the class: its times and what has been released -----------------------------------------------------------
-function readModule(cls) {
-  var values = moduleSheet().getDataRange().getValues();
+// stamp: when the row was last written. A group's cached answers count only under the stamp they were read with, so
+// saving the times or releasing results makes every page read the sheet again.
+function readModule(cls, fresh) {
+  var hit = fresh ? null : cacheGet("module:" + cls);
+  if (hit) return hit;
+  var values = moduleSheet().getDataRange().getValues(), m = { row: 0, schedule: {}, released: {}, stamp: "" };
   for (var i = 1; i < values.length; i++) {
     if (String(values[i][0]) !== cls) continue;
-    var schedule = {}, released = {};
-    try { schedule = JSON.parse(values[i][1] || "{}"); } catch (err) {}
-    try { released = JSON.parse(values[i][2] || "{}"); } catch (err) {}
-    return { row: i + 1, schedule: schedule, released: released };
+    m.row = i + 1; m.stamp = values[i][3] instanceof Date ? values[i][3].toISOString() : String(values[i][3] || "");
+    try { m.schedule = JSON.parse(values[i][1] || "{}") || {}; } catch (err) {}
+    try { m.released = JSON.parse(values[i][2] || "{}") || {}; } catch (err) {}
+    break;
   }
-  return { row: 0, schedule: {}, released: {} };
+  cachePut("module:" + cls, m, MODULE_CACHE_SECONDS);
+  return m;
 }
 function writeModule(cls, schedule, released) {
-  var m = readModule(cls), sh = moduleSheet(), row = [cls, JSON.stringify(schedule), JSON.stringify(released), new Date().toISOString()];
+  var m = readModule(cls, true), sh = moduleSheet(), stamp = new Date().toISOString();
+  if (m.stamp && stamp <= m.stamp && !isNaN(new Date(m.stamp).getTime())) stamp = new Date(new Date(m.stamp).getTime() + 1).toISOString();   // never the same stamp twice
+  var row = [cls, JSON.stringify(schedule), JSON.stringify(released), stamp];
   if (m.row) sh.getRange(m.row, 1, 1, 4).setValues([row]); else sh.appendRow(row);
+  cachePut("module:" + cls, { row: m.row || sh.getLastRow(), schedule: schedule, released: released, stamp: stamp }, MODULE_CACHE_SECONDS);
 }
 function cleanSchedule(s) {
   var out = {}; s = s || {};
@@ -249,27 +307,42 @@ function surveyRows(group, bought) {
   for (var k = 0; k < Math.min(bought, L.extra[t].length); k++) L.extra[t][k].forEach(function (i) { ids.push(i); waveOf.push(k + 2); });
   return ids.map(function (i, j) { return { observation: i + 1, wave: waveOf[j], economy: L.economy[i], business: L.business[i], row: L.passengers[i] }; });
 }
+// A group's record: its last answers as the state shows them (the predictions as a count), the waves it has bought
+// and its released results.
+function summaryOf(item, e) { return item === "t1a" ? { ts: e.ts, rows: e.value.eco.length } : { ts: e.ts, value: e.value }; }
+function readRecord(cls, group, m) {
+  var mine = classEntries(cls)[group] || {}, rec = { stamp: m.stamp, entries: {}, bought: (classWaves(cls)[group] || []).length, results: {} };
+  ITEMS.forEach(function (it) { if (mine[it]) rec.entries[it] = summaryOf(it, mine[it]); });
+  if (m.released.t12 || m.released["final"]) {
+    var res = classResults(cls);
+    if (m.released.t12 && res.t12 && res.t12[group]) rec.results.t12 = res.t12[group];
+    if (m.released["final"] && res["final"] && res["final"][group]) rec.results["final"] = res["final"][group];
+  }
+  return rec;
+}
+function recordKey(cls, group) { return "rec:" + cls + ":" + group; }
+function recordOf(cls, group, m, fresh) {
+  if (fresh) return readRecord(cls, group, m);
+  return cachedRead(recordKey(cls, group), RECORD_CACHE_SECONDS, function () { return readRecord(cls, group, m); }, function (v) { return !!v && v.stamp === m.stamp; });
+}
+function withEntry(rec, item, e) {       // the record with one more answer, the items in their usual order
+  var out = {};
+  ITEMS.forEach(function (it) { if (it === item) out[it] = e; else if (rec.entries[it]) out[it] = rec.entries[it]; });
+  rec.entries = out;
+  return rec;
+}
 // Everything a page may know about the class and, with a group, about that group.
-function stateOf(cls, group) {
-  var m = readModule(cls), now = Date.now(), f = flags(m.schedule, now), L = MARKET.lima;
+function stateOf(cls, group, m, rec) {
+  m = m || readModule(cls);
+  var now = Date.now(), f = flags(m.schedule, now), L = MARKET.lima;
   var st = { now: new Date(now).toISOString(), schedule: m.schedule, flags: f, n: MARKET.n, costs: MARKET.costs,
              released: { t12: !!m.released.t12, final: !!m.released.final },
              wave: { cost: L.wave_cost, max: Math.min(MAX_WAVES, L.extra[0].length), first: L.waves[0].length, size: L.extra[0][0].length } };
   if (f.lima) { st.columns = MARKET.columns; st.forecast_prices = L.forecast_prices; }
   if (!group) return st;
-  var mine = classEntries(cls)[group] || {}, bought = (classWaves(cls)[group] || []).length;
-  st.wave.bought = bought; st.task1_closed = bought > 0;
-  st.entries = {};
-  ITEMS.forEach(function (it) {
-    if (!mine[it]) return;
-    st.entries[it] = it === "t1a" ? { ts: mine[it].ts, rows: mine[it].value.eco.length } : { ts: mine[it].ts, value: mine[it].value };
-  });
-  st.results = {};
-  if (m.released.t12 || m.released.final) {
-    var res = classResults(cls);
-    if (m.released.t12 && res.t12 && res.t12[group]) st.results.t12 = res.t12[group];
-    if (m.released.final && res["final"] && res["final"][group]) st.results["final"] = res["final"][group];
-  }
+  rec = rec || recordOf(cls, group, m);
+  st.wave.bought = rec.bought; st.task1_closed = rec.bought > 0;
+  st.entries = rec.entries; st.results = rec.results;
   return st;
 }
 // ---- Task 3's price rule (the same as src/im_task3.js) ----------------------------------------------------------
@@ -299,18 +372,28 @@ function fieldAverage(mine, plans) {
 }
 // The other teams' plans in a round of Scenario 5, without names, in order of size; the group's own; and what the
 // group's plan earns on average against the others.
-function fieldOf(cls, group, item) {
-  var all = classEntries(cls), others = [], mine = null;
-  Object.keys(all).forEach(function (g) {
-    var e = all[g][item];
-    if (!e) return;
-    if (g === group) mine = { qe: e.value.qe, qb: e.value.qb }; else others.push({ qe: e.value.qe, qb: e.value.qb });
+function plansOf(cls, item) {            // {group: {qe, qb}}: every group's plan in a round
+  return cachedRead("plans:" + cls + ":" + item, PLANS_CACHE_SECONDS, function () {
+    var all = classEntries(cls), out = {};
+    Object.keys(all).forEach(function (g) { var e = all[g][item]; if (e) out[g] = { qe: e.value.qe, qb: e.value.qb }; });
+    return out;
   });
+}
+function fieldOf(cls, group, item) {
+  var plans = plansOf(cls, item), others = [], mine = null;
+  Object.keys(plans).forEach(function (g) { if (g === group) mine = plans[g]; else others.push(plans[g]); });
   others.sort(function (x, y) { return (x.qe + x.qb) - (y.qe + y.qb) || x.qb - y.qb; });
   return { mine: mine, others: others, result: mine ? fieldAverage(mine, others) : null };
 }
 
+// When the script cannot answer (Google refused a read, or the turn to write did not come in time): nothing has been
+// written, and the page tries again.
+function busy(err) { return reply({ ok: false, error: "busy", detail: String((err && err.message) || err).slice(0, 200) }); }
 function doGet(e) {
+  BOOK = {};
+  try { return answerGet(e); } catch (err) { return busy(err); }
+}
+function answerGet(e) {
   var p = e.parameter || {};
   var status = adminStatus(p.token), admin = status === "yes";
   if (status === "locked") return reply({ ok: false, error: "locked" });
@@ -319,26 +402,27 @@ function doGet(e) {
   useMarket(cls);
   if (admin) {
     if (p.action !== "admin") return reply({ ok: false, error: "unknown action" });
-    var m = readModule(cls), own = groupsSheet().getDataRange().getValues(), reg = [];
+    var am = readModule(cls, true), own = ownGroupsRows(true), reg = [];
     for (var i = 1; i < own.length; i++) if (String(own[i][0]) === cls) reg.push({ group: String(own[i][1]), pin: pinText(own[i][2]), names: String(own[i][3] || "") });
-    return reply({ ok: true, now: new Date().toISOString(), schedule: m.schedule, released: m.released, flags: flags(m.schedule, Date.now()),
-                   groups: classGroups(cls), registered_here: reg, entries: classEntries(cls), waves: classWaves(cls), results: classResults(cls), market: MARKET });
+    return reply({ ok: true, now: new Date().toISOString(), schedule: am.schedule, released: am.released, flags: flags(am.schedule, Date.now()),
+                   groups: classGroups(cls, own), registered_here: reg, entries: classEntries(cls), waves: classWaves(cls), results: classResults(cls), market: MARKET });
   }
-  if (!cls) return reply({ ok: false, error: "class required" });
-  if (p.action === "state" && p.group === undefined) return reply({ ok: true, state: stateOf(cls, null) });
+  if (!cls || cls.length > 40) return reply({ ok: false, error: "class required" });
+  var m = readModule(cls);
+  if (p.action === "state" && p.group === undefined) return reply({ ok: true, state: stateOf(cls, null, m) });
   if (p.group === undefined) return reply({ ok: false, error: "group and class required" });
   var group = String(p.group);
   if (!groupAllowed(cls, group)) return reply({ ok: false, error: "unknown group" });
   var g = findGroup(cls, group);
   if (!g) return reply(p.action === "check" ? { ok: true, status: "new" } : { ok: false, error: "bad pin" });
   if (g.pin !== String(p.pin || "")) return reply({ ok: false, error: "bad pin" });
-  if (p.action === "check") return reply({ ok: true, status: "ok", names: g.names, state: stateOf(cls, group) });
-  if (p.action === "state") return reply({ ok: true, state: stateOf(cls, group) });
-  var f = flags(readModule(cls).schedule, Date.now());
+  if (p.action === "check") return reply({ ok: true, status: "ok", names: g.names, state: stateOf(cls, group, m) });
+  if (p.action === "state") return reply({ ok: true, state: stateOf(cls, group, m) });
+  var f = flags(m.schedule, Date.now());
   if (p.action === "lima") {
     if (!f.lima) return reply({ ok: false, error: "not open yet" });
     return reply({ ok: true, columns: MARKET.columns, passengers: MARKET.lima.passengers, forecast_prices: MARKET.lima.forecast_prices,
-                   survey: surveyRows(group, (classWaves(cls)[group] || []).length) });
+                   survey: surveyRows(group, recordOf(cls, group, m).bought) });
   }
   if (p.action === "nairobi") {
     if (!f.t3) return reply({ ok: false, error: "not released yet" });
@@ -346,13 +430,18 @@ function doGet(e) {
   }
   if (p.action === "field") {
     var round = String(p.round || "r1");
-    if (round === "r1" ? !f.r1_shown : !readModule(cls).released["final"]) return reply({ ok: false, error: "not shown yet" });
+    if (round === "r1" ? !f.r1_shown : !m.released["final"]) return reply({ ok: false, error: "not shown yet" });
     return reply({ ok: true, round: round, field: fieldOf(cls, group, round === "r1" ? "s5r1" : "s5f") });
   }
   return reply({ ok: false, error: "unknown action" });
 }
 
 function doPost(e) {
+  var arrived = Date.now();
+  BOOK = {};
+  try { return answerPost(e, arrived); } catch (err) { return busy(err); }
+}
+function answerPost(e, arrived) {
   var data;
   try { data = JSON.parse(e.postData.contents); } catch (err) { return reply({ ok: false, error: "bad JSON" }); }
   if (!data) return reply({ ok: false, error: "bad JSON" });
@@ -360,13 +449,13 @@ function doPost(e) {
   if (status === "locked") return reply({ ok: false, error: "locked" });
   if (!admin && data.token !== TOKEN) return reply({ ok: false, error: "bad token" });
   var cls = String(data["class"] || ""), group = String(data.group || "");
-  if (!cls) return reply({ ok: false, error: "class required" });
+  if (!cls || cls.length > 40) return reply({ ok: false, error: "class required" });
   useMarket(cls);
   var lock = LockService.getScriptLock();
-  lock.waitLock(25000);
+  lock.waitLock(LOCK_WAIT_MS);
   try {
     if (admin) {
-      var m = readModule(cls);
+      var m = readModule(cls, true);
       if (data.action === "schedule") {
         var schedule = cleanSchedule(data.schedule);
         writeModule(cls, schedule, m.released);
@@ -384,13 +473,14 @@ function doPost(e) {
         return reply({ ok: true, released: m.released, n: groups.length });
       }
       if (data.action === "reset") {
-        var gr = findGroupIn(groupsSheet().getDataRange().getValues(), [cls], group, "module");
-        if (gr) groupsSheet().deleteRow(gr.row);
+        var gr = findGroupIn(ownGroupsRows(true), [cls], group, "module");
+        if (gr) { groupsSheet().deleteRow(gr.row); newMark("own-groups"); }
         return reply({ ok: true, reset: !!gr });
       }
       if (data.action === "reopen") {
         var ws = wavesSheet(), wv = ws.getDataRange().getValues(), removed = 0;
         for (var k = wv.length - 1; k >= 1; k--) if (String(wv[k][1]) === cls && String(wv[k][2]) === group) { ws.deleteRow(k + 1); removed++; }
+        newMark(recordKey(cls, group));
         return reply({ ok: true, removed: removed });
       }
       return reply({ ok: false, error: "unknown action" });
@@ -399,30 +489,42 @@ function doPost(e) {
       var pin = String(data.pin || "");
       if (!/^\d{4}$/.test(pin) || !/^Group \d+$/.test(group)) return reply({ ok: false, error: "a four-digit PIN and a group number are required" });
       if (!groupAllowed(cls, group)) return reply({ ok: false, error: "unknown group" });
-      if (findGroup(cls, group)) return reply({ ok: false, error: "taken" });
-      groupsSheet().appendRow([cls, group, pin, String(data.names || ""), new Date().toISOString()]);
+      if (findGroup(cls, group, true)) return reply({ ok: false, error: "taken" });
+      groupsSheet().appendRow([cls, group, pin, String(data.names || "").slice(0, 300), new Date().toISOString()]);
+      newMark("own-groups");
       return reply({ ok: true, status: "registered" });
     }
     if (!groupAllowed(cls, group) || !pinOk(cls, group, data.pin)) return reply({ ok: false, error: "bad pin" });
-    var f = flags(readModule(cls).schedule, Date.now()), bought = (classWaves(cls)[group] || []).length;
+    // The times are read from the sheet here, and what is open is judged at the moment the request arrived.
+    var gm = readModule(cls, true), f = flags(gm.schedule, arrived), st = null;
     if (data.action === "save") {
       var item = String(data.item || "");
       if (ITEMS.indexOf(item) < 0) return reply({ ok: false, error: "unknown item" });
+      var rec = recordOf(cls, group, gm);
       var open = item === "s4" || item === "s5r1" ? f.r1_open : (item === "s5f" ? f.t3_open : f.t12_open);
-      if (!open) return reply({ ok: false, error: "closed", state: stateOf(cls, group) });
-      if ((item === "t1a" || item === "t1b") && bought > 0) return reply({ ok: false, error: "task 1 closed", state: stateOf(cls, group) });
+      if (!open) return reply({ ok: false, error: "closed", state: stateOf(cls, group, gm, rec) });
+      if ((item === "t1a" || item === "t1b") && rec.bought > 0) return reply({ ok: false, error: "task 1 closed", state: stateOf(cls, group, gm, rec) });
       var problem = checkValue(item, data.value);
       if (problem) return reply({ ok: false, error: problem });
-      entriesSheet().appendRow([String(Date.now() / 1000), cls, group, item, JSON.stringify(data.value)]);
-      return reply({ ok: true, state: stateOf(cls, group) });
+      entriesSheet().appendRow([String(arrived / 1000), cls, group, item, JSON.stringify(data.value)]);
+      // The answer is in the sheet. From here on nothing may fail the request: the page would save it again.
+      try {
+        cacheWrite(recordKey(cls, group), RECORD_CACHE_SECONDS, withEntry(rec, item, summaryOf(item, { ts: arrived / 1000, value: data.value })));
+        if (item === "s5r1" || item === "s5f") newMark("plans:" + cls + ":" + item);
+        st = stateOf(cls, group, gm, rec);
+      } catch (err) { newMark(recordKey(cls, group)); st = null; }
+      return reply(st ? { ok: true, state: st } : { ok: true });
     }
     if (data.action === "buy") {
-      if (!f.t12_open) return reply({ ok: false, error: "closed", state: stateOf(cls, group) });
-      var mine = classEntries(cls)[group] || {};
-      if (!mine.t1a || !mine.t1b) return reply({ ok: false, error: "task 1 incomplete", state: stateOf(cls, group) });
-      if (bought >= Math.min(MAX_WAVES, MARKET.lima.extra[0].length)) return reply({ ok: false, error: "no more waves", state: stateOf(cls, group) });
-      wavesSheet().appendRow([String(Date.now() / 1000), cls, group, bought + 1]);
-      return reply({ ok: true, state: stateOf(cls, group), survey: surveyRows(group, bought + 1) });
+      var cur = recordOf(cls, group, gm, true);     // a purchase reads the sheet itself
+      if (!f.t12_open) return reply({ ok: false, error: "closed", state: stateOf(cls, group, gm, cur) });
+      if (!cur.entries.t1a || !cur.entries.t1b) return reply({ ok: false, error: "task 1 incomplete", state: stateOf(cls, group, gm, cur) });
+      if (cur.bought >= Math.min(MAX_WAVES, MARKET.lima.extra[0].length)) return reply({ ok: false, error: "no more waves", state: stateOf(cls, group, gm, cur) });
+      wavesSheet().appendRow([String(arrived / 1000), cls, group, cur.bought + 1]);
+      // The wave is in the sheet. From here on nothing may fail the request.
+      cur.bought += 1;
+      try { cacheWrite(recordKey(cls, group), RECORD_CACHE_SECONDS, cur); st = stateOf(cls, group, gm, cur); } catch (err) { newMark(recordKey(cls, group)); st = null; }
+      return reply(st ? { ok: true, state: st, survey: surveyRows(group, cur.bought) } : { ok: true, survey: surveyRows(group, cur.bought) });
     }
     return reply({ ok: false, error: "unknown action" });
   } finally { lock.releaseLock(); }
